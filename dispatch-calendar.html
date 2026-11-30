@@ -714,7 +714,7 @@
   <div class="topbar">
     <!-- LEFT: brand + commodity filter + transporter filter -->
     <div class="left-zone">
-      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.0</span></div>
+      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.1</span></div>
       <select class="filter-sel" id="commodityFilter">
         <option value="__ALL__">All commodities</option>
       </select>
@@ -730,9 +730,11 @@
         <button class="today-btn" id="today">Today</button>
         <button class="navbtn" id="next" title="Next">›</button>
       </div>
-      <div class="weeklabel" id="weeklabel">—</div>
+      <div class="weeklabel" id="weeklabel" title="Click to jump to a date">—</div>
+      <input type="date" id="jumpDate" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;left:-9999px">
       <div class="viewtoggle">
         <button id="viewWeek" class="on">Week</button>
+        <button id="view3day">3-day</button>
         <button id="viewDay">Day</button>
       </div>
     </div>
@@ -1080,8 +1082,9 @@ const WD=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 
 let STATE = {
   weekStart: startOfWeek(new Date()),
-  view: "week",           // "week" or "day"
+  view: "week",           // "week", "3day" or "day"
   dayDate: new Date(),    // which single day is shown in day view
+  day3Start: new Date(),  // first of the three days shown in 3-day view (default: today)
   jobs: [],              // merged, normalised
   filter: "__ALL__",
   commodityFilter: "__ALL__",   // filter by commodity (stacks with transporter)
@@ -2021,14 +2024,24 @@ function render(){
   document.getElementById("state").style.display = STATE.jobs.length||STATE.loadedOnce ? "none":"flex";
 
   const dayView = STATE.view==="day";
-  let days;
+  const threeDayView = STATE.view==="3day";
+  let days, nCols;
   if(dayView){
     const d=STATE.dayDate;
     days=[new Date(d)];
+    nCols=1;
     document.getElementById("weeklabel").textContent=
       `${WD[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+  } else if(threeDayView){
+    const s=STATE.day3Start;
+    days=[0,1,2].map(i=>addDays(s,i));
+    nCols=3;
+    const e=days[2];
+    document.getElementById("weeklabel").textContent=
+      `${WD[s.getDay()]} ${s.getDate()} ${MONTHS[s.getMonth()]} – ${WD[e.getDay()]} ${e.getDate()} ${MONTHS[e.getMonth()]}`;
   } else {
     days=[...Array(7)].map((_,i)=>addDays(STATE.weekStart,i));
+    nCols=7;
     const ws=STATE.weekStart, we=addDays(ws,6);
     document.getElementById("weeklabel").textContent=
       `${ws.getDate()} ${MONTHS[ws.getMonth()]} – ${we.getDate()} ${MONTHS[we.getMonth()]}`;
@@ -2037,7 +2050,9 @@ function render(){
   const bodyH=(DAY_END-DAY_START)*HOUR_PX;
   cal.style.gridTemplateColumns= dayView
     ? `${GUTTER_PX}px minmax(260px, 1fr)`
-    : `${GUTTER_PX}px repeat(7, minmax(150px, 1fr))`;
+    : threeDayView
+      ? `${GUTTER_PX}px repeat(3, minmax(220px, 1fr))`
+      : `${GUTTER_PX}px repeat(7, minmax(150px, 1fr))`;
   cal.style.gridTemplateRows=`auto ${bodyH}px`;
 
   // ---- header row ----
@@ -3747,16 +3762,19 @@ document.addEventListener("keydown",(e)=>{
 // prev/next move by 1 day in day view, 1 week in week view
 document.getElementById("prev").onclick=()=>{
   if(STATE.view==="day"){ STATE.dayDate=addDays(STATE.dayDate,-1); }
+  else if(STATE.view==="3day"){ STATE.day3Start=addDays(STATE.day3Start,-3); }
   else { STATE.weekStart=addDays(STATE.weekStart,-7); }
   render();
 };
 document.getElementById("next").onclick=()=>{
   if(STATE.view==="day"){ STATE.dayDate=addDays(STATE.dayDate,1); }
+  else if(STATE.view==="3day"){ STATE.day3Start=addDays(STATE.day3Start,3); }
   else { STATE.weekStart=addDays(STATE.weekStart,7); }
   render();
 };
 document.getElementById("today").onclick=()=>{
   STATE.dayDate=new Date();
+  STATE.day3Start=new Date();            // 3-day view jumps back to today + next two
   STATE.weekStart=startOfWeek(new Date());
   render();
 };
@@ -3764,19 +3782,47 @@ document.getElementById("today").onclick=()=>{
 function setView(v){
   STATE.view=v;
   document.getElementById("viewWeek").classList.toggle("on", v==="week");
+  const v3=document.getElementById("view3day"); if(v3) v3.classList.toggle("on", v==="3day");
   document.getElementById("viewDay").classList.toggle("on", v==="day");
-  // entering day view: default to the day in the middle of the shown week (or today)
   if(v==="day"){
+    // entering day view: default to today if it's in the shown week, else week start
     const t=new Date();
     const inWeek = t>=STATE.weekStart && t<addDays(STATE.weekStart,7);
     STATE.dayDate = inWeek ? t : new Date(STATE.weekStart);
+  } else if(v==="3day"){
+    // entering 3-day view: default to today + the next two days
+    STATE.day3Start = new Date();
   } else {
     STATE.weekStart = startOfWeek(STATE.dayDate);
   }
   render();
 }
 document.getElementById("viewWeek").onclick=()=>setView("week");
+document.getElementById("view3day").onclick=()=>setView("3day");
 document.getElementById("viewDay").onclick=()=>setView("day");
+
+// click the date label to jump to any date — sets the start of whichever view
+// is active (3-day: that day + next two; day: that day; week: that day's week)
+(function(){
+  const lab=document.getElementById("weeklabel");
+  const picker=document.getElementById("jumpDate");
+  if(!lab||!picker) return;
+  lab.style.cursor="pointer";
+  lab.onclick=()=>{
+    const cur = STATE.view==="day" ? STATE.dayDate
+              : STATE.view==="3day" ? STATE.day3Start
+              : STATE.weekStart;
+    try{ picker.value=isoDate(cur); }catch(e){}
+    picker.showPicker ? picker.showPicker() : picker.click();
+  };
+  picker.onchange=()=>{
+    const d=parseDate(picker.value); if(!d) return;
+    if(STATE.view==="day") STATE.dayDate=d;
+    else if(STATE.view==="3day") STATE.day3Start=d;
+    else STATE.weekStart=startOfWeek(d);
+    render();
+  };
+})();
 document.getElementById("prev").title="Previous";
 document.getElementById("next").title="Next";
 /* ---------- grid filter (both / 1 / 2) ---------- */
@@ -3792,6 +3838,7 @@ function setGrid(g){
 function syncToggleButtons(){
   try{
     document.getElementById("viewWeek").classList.toggle("on", STATE.view==="week");
+    const v3=document.getElementById("view3day"); if(v3) v3.classList.toggle("on", STATE.view==="3day");
     document.getElementById("viewDay").classList.toggle("on", STATE.view==="day");
     document.getElementById("gridAll").classList.toggle("on", STATE.gridFilter===0);
     document.getElementById("grid1").classList.toggle("on", STATE.gridFilter===1);
@@ -3919,6 +3966,7 @@ function saveViewState(){
     localStorage.setItem("dispatch_view_state", JSON.stringify({
       weekStart: STATE.weekStart? isoDate(STATE.weekStart):null,
       view: STATE.view, dayDate: STATE.dayDate? isoDate(STATE.dayDate):null,
+      day3Start: STATE.day3Start? isoDate(STATE.day3Start):null,
       gridFilter: STATE.gridFilter, filter: STATE.filter, commodityFilter: STATE.commodityFilter,
       scrollTop: w? w.scrollTop:0, t: Date.now()
     }));
@@ -3934,6 +3982,7 @@ function restoreViewState(){
     if(s.weekStart) STATE.weekStart=parseDate(s.weekStart)||STATE.weekStart;
     if(s.view) STATE.view=s.view;
     if(s.dayDate) STATE.dayDate=parseDate(s.dayDate)||STATE.dayDate;
+    if(s.day3Start) STATE.day3Start=parseDate(s.day3Start)||STATE.day3Start;
     if(typeof s.gridFilter==="number") STATE.gridFilter=s.gridFilter;
     if(s.filter) STATE.filter=s.filter;
     if(s.commodityFilter) STATE.commodityFilter=s.commodityFilter;
