@@ -96,6 +96,18 @@
   .cutchip.cut-over .cc-rem{color:#c62828}
   .cutchip .cc-add{color:var(--accent);font-weight:800}
   .cutchip.cut-addbtn{border-style:dashed;border-color:#bbb;color:var(--ink-dim);font-weight:700}
+  /* per-chip hide (✕) / unhide (↩) control */
+  .cutchip .cc-x{
+    margin-left:4px;font-size:12px;font-weight:800;line-height:1;color:var(--ink-faint);
+    width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;
+    border-radius:50%;flex:0 0 auto;cursor:pointer;
+  }
+  .cutchip .cc-x:hover{background:rgba(0,0,0,.12);color:var(--ink)}
+  .cutchip.cut-ishidden{opacity:.5;border-style:dashed}
+  /* the Hidden (n) / Show all toggles */
+  .cutchip.cut-hidbtn{border-style:dashed;border-color:#bbb;color:var(--ink-dim);
+    font-weight:700;cursor:pointer}
+  .cutchip.cut-hidbtn b{color:var(--ink);margin-left:2px}
   /* ---- cutoff marker under a day header ---- */
   .daycut{margin-top:4px;display:inline-flex;align-items:center;gap:4px;padding:1px 6px;border-radius:6px;
     border:1px solid var(--cc,#999);font-size:9.5px;font-weight:700;line-height:1.3;max-width:96%;
@@ -714,7 +726,7 @@
   <div class="topbar">
     <!-- LEFT: brand + commodity filter + transporter filter -->
     <div class="left-zone">
-      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.1</span></div>
+      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.2</span></div>
       <select class="filter-sel" id="commodityFilter">
         <option value="__ALL__">All commodities</option>
       </select>
@@ -943,28 +955,43 @@ function renderCutstrip(){
   if(!strip) return;
   // sort by date ascending; expired-met ones drop off after their date passes
   const list=[...CUTOFFS].sort((a,b)=>(+a.date||0)-(+b.date||0));
+  const hiddenCount=list.filter(co=>isCutoffHidden(co.id)).length;
   let html=`<span class="cut-lead">Cutoffs</span>`;
   list.forEach(co=>{
+    const hidden=isCutoffHidden(co.id);
+    if(hidden && !CUTOFF_SHOWHIDDEN) return;            // hidden → skip unless revealing
     const st=cutoffStatus(co);
     const col=commodityVar(co.commodity,"");
     const cls = st.met ? "cut-met" : (st.past ? "cut-over" : "");
     const remTxt = st.met ? "✓ Met"
       : (st.past ? `${fmtT(st.remaining)} short` : `${fmtT(st.remaining)} to go`);
-    html+=`<span class="cutchip ${cls}" style="--cc:${col}" onclick="editCutoff('${co.id}')" title="${esc(co.commodity)} cutoff ${esc(fmtCutDate(co.date))} — ${fmtT(st.booked)} of ${fmtT(co.target)}">`
+    html+=`<span class="cutchip ${cls}${hidden?' cut-ishidden':''}" style="--cc:${col}" onclick="editCutoff('${co.id}')" title="${esc(co.commodity)} cutoff ${esc(fmtCutDate(co.date))} — ${fmtT(st.booked)} of ${fmtT(co.target)}">`
       +`<span class="cc-dot"></span><span class="cc-cm">${esc(co.commodity)}</span>`
       +`<span class="cc-dt">· ${esc(fmtCutDate(co.date))}</span>`
       +`<span class="cc-rem">${remTxt}</span>`
       +(st.met?``:`<span class="cc-bar"><i style="width:${st.pct}%"></i></span>`)
+      + (hidden
+          ? `<span class="cc-x cc-unhide" title="Show this cutoff again" onclick="unhideCutoff('${co.id}',event)">↩</span>`
+          : `<span class="cc-x" title="Hide this cutoff" onclick="hideCutoff('${co.id}',event)">✕</span>`)
       +`</span>`;
   });
   html+=`<span class="cutchip cut-addbtn" onclick="addCutoff()" title="Add a shipment cutoff"><span class="cc-add">+</span> Cutoff</span>`;
+  // "Hidden (n)" toggle — only when there are hidden cutoffs
+  if(hiddenCount){
+    html+=`<span class="cutchip cut-hidbtn" onclick="toggleShowHidden()" title="Show or re-hide your hidden cutoffs">`
+      +`${CUTOFF_SHOWHIDDEN?'Hide again':'Hidden'} <b>${hiddenCount}</b></span>`;
+    if(CUTOFF_SHOWHIDDEN){
+      html+=`<span class="cutchip cut-hidbtn" onclick="showAllCutoffs()" title="Unhide every cutoff">Show all</span>`;
+    }
+  }
   strip.innerHTML=html;
   strip.className="cutstrip show";   // always show (so the + button is reachable)
 }
 // marker HTML for a given day (used in the day header). Returns "" if none.
 function dayCutoffHTML(d){
   const key=dayKey(d);
-  const hits=CUTOFFS.filter(co=>co.date===key);
+  // hidden cutoffs drop off the day markers too (keeps the day headers tidy)
+  const hits=CUTOFFS.filter(co=>co.date===key && !isCutoffHidden(co.id));
   if(!hits.length) return "";
   return hits.map(co=>{
     const st=cutoffStatus(co);
@@ -1412,6 +1439,30 @@ function editAnnounce(){
 const CUTOFF_URL = OTHER_URL;
 let CUTOFFS = [];            // array of cutoff objects
 let CUTOFF_EXCLUDES = [];    // job ids opted OUT of cutoff counting (shared with cutoffs)
+// which cutoffs this DEVICE has hidden from view (personal declutter — NOT shared,
+// NOT synced, never touches the sheet). The cutoffs still exist and still count.
+let CUTOFF_HIDDEN = [];
+let CUTOFF_SHOWHIDDEN = false;   // reveal hidden chips temporarily to manage them
+function loadHiddenCutoffs(){
+  try{ const r=localStorage.getItem("dispatch_cutoffs_hidden"); CUTOFF_HIDDEN=r?(JSON.parse(r)||[]):[]; }catch(e){ CUTOFF_HIDDEN=[]; }
+  if(!Array.isArray(CUTOFF_HIDDEN)) CUTOFF_HIDDEN=[];
+}
+function saveHiddenCutoffs(){
+  try{ localStorage.setItem("dispatch_cutoffs_hidden", JSON.stringify(CUTOFF_HIDDEN)); }catch(e){}
+}
+function isCutoffHidden(id){ return CUTOFF_HIDDEN.indexOf(id)>=0; }
+function hideCutoff(id, ev){
+  if(ev){ ev.stopPropagation(); }            // don't open the editor
+  if(!isCutoffHidden(id)) CUTOFF_HIDDEN.push(id);
+  saveHiddenCutoffs(); render();
+}
+function unhideCutoff(id, ev){
+  if(ev){ ev.stopPropagation(); }
+  CUTOFF_HIDDEN=CUTOFF_HIDDEN.filter(x=>x!==id);
+  saveHiddenCutoffs(); render();
+}
+function showAllCutoffs(){ CUTOFF_HIDDEN=[]; saveHiddenCutoffs(); render(); }
+function toggleShowHidden(){ CUTOFF_SHOWHIDDEN=!CUTOFF_SHOWHIDDEN; render(); }
 async function loadCutoffs(){
   if(!CUTOFF_URL || CUTOFF_URL.startsWith("PASTE_")) return;
   try{
@@ -1875,6 +1926,7 @@ async function loadAll(){
   loadDrivers();   // refresh per-transporter driver lists in the background
   loadSharedColors().then(()=>render());   // pull shared colours, then repaint
   loadAnnounce();   // pull the shared scrolling announcement
+  loadHiddenCutoffs(); // this device's hidden-cutoff list (personal declutter)
   loadLocalCutoffs(); // show this device's cutoffs instantly…
   loadCutoffs();    // …then reconcile with the shared (Other sheet) copy
   armTruckTrigger(); // 🚚 hidden easter egg: 3 quick taps on the version label
