@@ -134,6 +134,14 @@
   /* number colour: green when at/over target, red when still short */
   .daycut.dc-ok .dc-num{color:#1aa84a}
   .daycut.dc-short .dc-num{color:#c62828}
+  /* collapsed day-summary chip + the re-collapse control */
+  .daycut.daycut-sum{cursor:pointer;font-weight:800}
+  .daycut.daycut-sum.dc-short{background:#fdecec;border-color:#d94b4b;color:#c62828}
+  .daycut.daycut-sum.dc-ok{background:#eef1f5;border-color:#c7cdd6;color:var(--ink-dim)}
+  .daycut.daycut-sum .dc-caret{font-size:9px;margin-left:1px}
+  .daycut.daycut-collapse{cursor:pointer;background:transparent;border:none;
+    color:var(--ink-faint);font-size:10px;font-weight:700;padding:1px 4px}
+  .daycut.daycut-collapse:hover{color:var(--ink)}
   /* left zone: brand + grid buttons */
   .left-zone{display:flex;align-items:center;gap:12px}
   /* announcement button */
@@ -739,7 +747,7 @@
   <div class="topbar">
     <!-- LEFT: brand + commodity filter + transporter filter -->
     <div class="left-zone">
-      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.3</span></div>
+      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.5</span></div>
       <select class="filter-sel" id="commodityFilter">
         <option value="__ALL__">All commodities</option>
       </select>
@@ -964,9 +972,17 @@ function fmtCutDate(key){
   const MO=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
   return `${WD[d.getDay()]} ${d.getDate()} ${MO[d.getMonth()]}`;
 }
+// ──────────────────────────────────────────────────────────────────────────
+// MASTER SWITCH for the whole cutoff feature. Set to false to hide the cutoff
+// strip AND the day-header markers entirely (looked too clunky — parked for now).
+// The cutoff data and all the code stay intact; flip this back to true to bring
+// the whole feature back exactly as it was. Nothing here touches the sheets.
+const CUTOFFS_ENABLED = false;
+// ──────────────────────────────────────────────────────────────────────────
 function renderCutstrip(){
   const strip=document.getElementById("cutstrip");
   if(!strip) return;
+  if(!CUTOFFS_ENABLED){ strip.innerHTML=""; strip.className="cutstrip"; return; }  // hidden/parked
   // sort by date ascending; expired-met ones drop off after their date passes
   const list=[...CUTOFFS].sort((a,b)=>(+a.date||0)-(+b.date||0));
   const hiddenCount=list.filter(co=>isCutoffHidden(co.id)).length;
@@ -1004,8 +1020,10 @@ function renderCutstrip(){
   strip.className="cutstrip show";   // always show (so the + button is reachable)
 }
 // marker HTML for a given day (used in the day header). Respects STATE.markerMode:
-// "full" (all pills), "pinned" (only ★ cutoffs marked important), "off".
+// "full" (all pills), "pinned" (only ★ cutoffs), "collapsed" (one chip you click
+// to expand), "off".
 function dayCutoffHTML(d){
+  if(!CUTOFFS_ENABLED) return "";          // whole cutoff feature parked
   if(STATE.markerMode==="off") return "";
   const key=dayKey(d);
   // hidden cutoffs never show on the day; in "pinned" mode, only pinned ones do.
@@ -1013,7 +1031,16 @@ function dayCutoffHTML(d){
   if(STATE.markerMode==="pinned") hits=hits.filter(isCutoffPinned);
   if(!hits.length) return "";
 
-  return hits.map(co=>{
+  // collapsed: one compact chip per day, expands on click
+  if(STATE.markerMode==="collapsed" && !STATE.dayExpanded[key]){
+    const anyShort=hits.some(co=>cutoffStatus(co).diff<0);
+    return `<div class="daycut daycut-sum ${anyShort?'dc-short':'dc-ok'}" `
+      +`title="Click to show ${hits.length} cutoff${hits.length>1?'s':''} on this day" `
+      +`onclick="expandDayCutoffs(${key},event)">`
+      +`<span class="dc-dot"></span>${hits.length} cutoff${hits.length>1?'s':''} <span class="dc-caret">▾</span></div>`;
+  }
+
+  let out=hits.map(co=>{
     const st=cutoffStatus(co);
     const col=commodityVar(co.commodity,"");
     // colour the number: green when at/over target, red when still short
@@ -1027,11 +1054,21 @@ function dayCutoffHTML(d){
       +`${star}<span class="dc-dot"></span>${esc(co.commodity)} `
       +`<span class="dc-num">${num}</span></div>`;
   }).join("");
+  // collapsed+expanded: offer a way to fold this day back up
+  if(STATE.markerMode==="collapsed" && STATE.dayExpanded[key]){
+    out+=`<div class="daycut daycut-collapse" title="Collapse" onclick="collapseDayCutoffs(${key},event)">▴ hide</div>`;
+  }
+  return out;
 }
-// cycle the day-marker mode: full → pinned only → off → full
+// collapsed-mode: expand / re-collapse one day's cutoff pills
+function expandDayCutoffs(key, ev){ if(ev) ev.stopPropagation(); STATE.dayExpanded[key]=true; render(); }
+function collapseDayCutoffs(key, ev){ if(ev) ev.stopPropagation(); delete STATE.dayExpanded[key]; render(); }
+// cycle the day-marker mode: full → ★ only → collapsed → off → full
 function cycleMarkerMode(){
   STATE.markerMode = STATE.markerMode==="full" ? "pinned"
-                   : STATE.markerMode==="pinned" ? "off" : "full";
+                   : STATE.markerMode==="pinned" ? "collapsed"
+                   : STATE.markerMode==="collapsed" ? "off" : "full";
+  STATE.dayExpanded={};   // reset per-day expansions when changing mode
   try{ localStorage.setItem("dispatch_marker_mode", STATE.markerMode); }catch(e){}
   syncMarkerBtn();
   render();
@@ -1039,7 +1076,8 @@ function cycleMarkerMode(){
 function syncMarkerBtn(){
   const b=document.getElementById("markerBtn"); if(!b) return;
   const label = STATE.markerMode==="full" ? "Days: all"
-              : STATE.markerMode==="pinned" ? "Days: ★ only" : "Days: off";
+              : STATE.markerMode==="pinned" ? "Days: ★ only"
+              : STATE.markerMode==="collapsed" ? "Days: collapsed" : "Days: off";
   b.textContent=label;
   b.classList.toggle("on", STATE.markerMode!=="off");
 }
@@ -3902,9 +3940,10 @@ document.getElementById("view3day").onclick=()=>setView("3day");
 document.getElementById("viewDay").onclick=()=>setView("day");
 (function(){
   const mb=document.getElementById("markerBtn");
+  if(mb && !CUTOFFS_ENABLED){ mb.style.display="none"; return; }   // cutoff feature parked
   if(mb){ mb.onclick=cycleMarkerMode; }
   // restore the saved day-marker mode for this device
-  try{ const m=localStorage.getItem("dispatch_marker_mode"); if(m==="pinned"||m==="off"||m==="full") STATE.markerMode=m; }catch(e){}
+  try{ const m=localStorage.getItem("dispatch_marker_mode"); if(m==="pinned"||m==="off"||m==="full"||m==="collapsed") STATE.markerMode=m; }catch(e){}
   if(typeof syncMarkerBtn==="function") syncMarkerBtn();
 })();
 
