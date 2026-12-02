@@ -323,6 +323,24 @@
   .ev.tbc .title,.ev.tbc .sub,.ev.tbc .tm,.ev.tbc .ev-tagline{position:relative;z-index:1}
   /* on a short/compact block there's no room — hide the watermark */
   .ev.tbc.compact .tbc-wm,.ev.tbc.snug .tbc-wm{display:none}
+
+  /* ETA = driver has given an estimated arrival (firmer than TBC, not yet here).
+     SOLID BLUE accent — a thick left bar like an inbound marker + a thin blue ring,
+     so it reads as "incoming" and stays clearly different from TBC's red dots. */
+  .ev.eta{border:1.5px solid #2f6fe0;border-left:6px solid #2f6fe0;padding:0 4px 0 2px;
+    box-shadow:inset 0 0 0 1px rgba(47,111,224,.25)}
+  .ev.eta.clash{border:1.5px solid #2f6fe0;border-left:6px solid #2f6fe0}
+  /* faded blue "ETA" watermark, same treatment as TBC */
+  .ev.eta .eta-wm{
+    position:absolute;right:26px;top:50%;transform:translateY(-50%);
+    font-weight:900;font-size:34px;letter-spacing:3px;
+    color:rgba(47,111,224,.26);pointer-events:none;z-index:0;
+    line-height:1;font-family:"Inter",system-ui,sans-serif;user-select:none;
+  }
+  .ev.eta .title,.ev.eta .sub,.ev.eta .tm,.ev.eta .ev-tagline{position:relative;z-index:1}
+  .ev.eta.compact .eta-wm,.ev.eta.snug .eta-wm{display:none}
+  /* ETA time text in blue so the "when" stands out (override darktext/.tm rules) */
+  .ev.eta .tm, .ev.eta.darktext .tm{color:#2f6fe0;opacity:1;font-weight:800}
   /* a clashing block pops to FULL grid-half width on hover/tap so you can read
      it, then settles back — the quick way to read a double-booking */
   .ev[data-stack="1"]:hover, .ev[data-stack="1"].peek{
@@ -747,7 +765,7 @@
   <div class="topbar">
     <!-- LEFT: brand + commodity filter + transporter filter -->
     <div class="left-zone">
-      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.5</span></div>
+      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.6</span></div>
       <select class="filter-sel" id="commodityFilter">
         <option value="__ALL__">All commodities</option>
       </select>
@@ -2498,8 +2516,9 @@ function eventHTML(j, gridNo, col, cols, fullWidth){
   const cancelled = /^cancel/i.test(j.apptStatus||"");
   const tipped = /^tip/i.test(j.apptStatus||"");   // load has tipped → green tick, treated like confirmed
   const confirmed = /^conf/i.test(j.apptStatus||"") || tipped || j.arrived;
-  const tbc = /^tbc/i.test(j.apptStatus||"");   // to-be-confirmed → dotted commodity-colour border
-  const cls = (confirmed ? "arrived" : "sched") + (cancelled ? " cancelled" : "") + (tbc ? " tbc" : "") + (tipped ? " tipped" : "");
+  const tbc = /^tbc/i.test(j.apptStatus||"");   // to-be-confirmed → dotted red border
+  const eta = /^eta/i.test(j.apptStatus||"");   // driver has given an ETA → solid blue accent
+  const cls = (confirmed ? "arrived" : "sched") + (cancelled ? " cancelled" : "") + (tbc ? " tbc" : "") + (eta ? " eta" : "") + (tipped ? " tipped" : "");
   const dark = isDarkColor(cvar) ? " darktext" : "";
   // Line 1 = Release/Farm #; Line 2 = Commodity — Grade; Line 3 = time (driver only in the badge)
   const line1 = j.release || j.site || "—";
@@ -2563,6 +2582,7 @@ function eventHTML(j, gridNo, col, cols, fullWidth){
     ${flag}
     ${cancelled?`<span class="cxtag">CANCELLED</span>`:driverBadge}
     ${tbc?`<span class="tbc-wm">TBC</span>`:""}
+    ${eta?`<span class="eta-wm">ETA</span>`:""}
     <div class="title">${esc(line1)}${tagInline}</div>
     ${tagRow}
     <div class="sub">${esc(commGrade)}${snug?`<span class="sub-tm">${esc(timeRange)}</span>`:""}</div>
@@ -3364,6 +3384,7 @@ function renderEditor(){
           <button class="${apptStatus==='Pencilled'?'on':''}" onclick="setApptStatus('Pencilled')">Pencilled-in</button>
           <button class="${apptStatus==='Confirmed'?'on':''}" onclick="setApptStatus('Confirmed')">Arrived</button>
           <button class="${apptStatus==='Tipped'?'on':''}" onclick="setApptStatus('Tipped')">Tipped ✓</button>
+          <button class="${apptStatus==='ETA'?'on':''}" onclick="setApptStatus('ETA')">ETA</button>
           <button class="${apptStatus==='TBC'?'on':''}" onclick="setApptStatus('TBC')">TBC</button>
         </div>
         <div class="ngr-box${ngrOptionsFor(EDIT).length>1&&!EDIT._ngrCustom?' ngr-has-sel':''}">
