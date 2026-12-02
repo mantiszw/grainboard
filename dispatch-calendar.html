@@ -325,11 +325,9 @@
   .ev.tbc.compact .tbc-wm,.ev.tbc.snug .tbc-wm{display:none}
 
   /* ETA = driver has given an estimated arrival (firmer than TBC, not yet here).
-     SOLID BLUE accent — a thick left bar like an inbound marker + a thin blue ring,
-     so it reads as "incoming" and stays clearly different from TBC's red dots. */
-  .ev.eta{border:1.5px solid #2f6fe0;border-left:6px solid #2f6fe0;padding:0 4px 0 2px;
-    box-shadow:inset 0 0 0 1px rgba(47,111,224,.25)}
-  .ev.eta.clash{border:1.5px solid #2f6fe0;border-left:6px solid #2f6fe0}
+     BLUE dotted border — same style as TBC's red dots, just blue. */
+  .ev.eta{border:4px dotted #2f6fe0;padding:0 4px}
+  .ev.eta.clash{border:4px dotted #2f6fe0}  /* keep the blue dots even when double-booked */
   /* faded blue "ETA" watermark, same treatment as TBC */
   .ev.eta .eta-wm{
     position:absolute;right:26px;top:50%;transform:translateY(-50%);
@@ -765,7 +763,7 @@
   <div class="topbar">
     <!-- LEFT: brand + commodity filter + transporter filter -->
     <div class="left-zone">
-      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.6</span></div>
+      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.7</span></div>
       <select class="filter-sel" id="commodityFilter">
         <option value="__ALL__">All commodities</option>
       </select>
