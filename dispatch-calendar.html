@@ -763,7 +763,7 @@
   <div class="topbar">
     <!-- LEFT: brand + commodity filter + transporter filter -->
     <div class="left-zone">
-      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.7</span></div>
+      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.8</span></div>
       <select class="filter-sel" id="commodityFilter">
         <option value="__ALL__">All commodities</option>
       </select>
@@ -2763,9 +2763,10 @@ function onDown(e){
   // doesn't jump to put its top under the cursor
   const r=ev.getBoundingClientRect();
   drag={ ev, job, startX:e.clientX, startY:e.clientY,
+         ptrX:e.clientX, ptrY:e.clientY,
          grabDY:e.clientY-r.top,
          origTop:parseFloat(ev.style.top), origLeft:ev.style.left,
-         moved:false, lastMin:null };
+         moved:false, lastMin:null, lastLabelMin:null, raf:0, hoverCol:null };
   ev.classList.add("dragging");
   ev.classList.remove("settling");
   window.addEventListener("pointermove", onMove);
@@ -2780,7 +2781,8 @@ function groupDown(e, ev){
     return (el&&job)?{el,job,origTop:parseFloat(el.style.top)}:null;
   }).filter(Boolean);
   if(!items.length) return;
-  groupDrag={ startX:e.clientX, startY:e.clientY, moved:false, items,
+  groupDrag={ startX:e.clientX, startY:e.clientY, ptrX:e.clientX, ptrY:e.clientY,
+              moved:false, items, raf:0, hoverCol:null,
               anchorJob: items.find(i=>i.job.id===ev.dataset.id).job };
   items.forEach(i=>i.el.classList.add("dragging"));
   window.addEventListener("pointermove", onGroupMove);
@@ -2788,16 +2790,28 @@ function groupDown(e, ev){
 }
 function onGroupMove(e){
   if(!groupDrag) return;
+  groupDrag.ptrX=e.clientX; groupDrag.ptrY=e.clientY;
   const dx=e.clientX-groupDrag.startX, dy=e.clientY-groupDrag.startY;
-  if(Math.abs(dx)>3||Math.abs(dy)>3) groupDrag.moved=true;
+  if(!groupDrag.moved && (Math.abs(dx)>3||Math.abs(dy)>3)) groupDrag.moved=true;
   if(!groupDrag.moved) return;
+  if(groupDrag.raf) return;            // one update per frame (see onMove)
+  groupDrag.raf=requestAnimationFrame(groupFrame);
+}
+function groupFrame(){
+  if(!groupDrag){ return; }
+  groupDrag.raf=0;
+  const x=groupDrag.ptrX, y=groupDrag.ptrY;
+  const dx=x-groupDrag.startX, dy=y-groupDrag.startY;
   // every selected block follows the pointer by the same visual delta
   groupDrag.items.forEach(i=>{ i.el.style.transform=`translate(${dx}px, ${dy}px)`; });
   // which day column is under the cursor → target for the ANCHOR block
-  const el=document.elementFromPoint(e.clientX,e.clientY);
+  const el=document.elementFromPoint(x,y);
   const col=(el&&el.closest)?el.closest(".daycol"):null;
-  document.querySelectorAll(".daycol.drop-ok").forEach(c=>c.classList.remove("drop-ok"));
-  if(col) col.classList.add("drop-ok");
+  if(col!==groupDrag.hoverCol){
+    if(groupDrag.hoverCol) groupDrag.hoverCol.classList.remove("drop-ok");
+    if(col) col.classList.add("drop-ok");
+    groupDrag.hoverCol=col;
+  }
   groupDrag.lastCol=col;
   groupDrag.lastDX=dx; groupDrag.lastDY=dy;
 }
@@ -2805,6 +2819,7 @@ async function onGroupUp(e){
   window.removeEventListener("pointermove", onGroupMove);
   window.removeEventListener("pointerup", onGroupUp);
   if(!groupDrag){ return; }
+  if(groupDrag.raf){ cancelAnimationFrame(groupDrag.raf); groupDrag.raf=0; }
   const g=groupDrag; groupDrag=null;
   document.querySelectorAll(".daycol.drop-ok").forEach(c=>c.classList.remove("drop-ok"));
   g.items.forEach(i=>{ i.el.classList.remove("dragging"); i.el.style.transform=""; });
@@ -2852,39 +2867,63 @@ async function onGroupUp(e){
     toast(`${n} of ${g.items.length} didn't save — all reverted`, true);
   }
 }
+// onMove just records the latest pointer position and schedules ONE update on
+// the next animation frame. Pointermove can fire 60–120×/sec; doing the hit-test
+// + DOM scans on every event is what made a drag feel frozen on a busy board.
+// Throttling to rAF means at most one update per frame — smooth, no backlog.
 function onMove(e){
   if(!drag) return;
+  drag.ptrX=e.clientX; drag.ptrY=e.clientY;
   const dx=e.clientX-drag.startX, dy=e.clientY-drag.startY;
-  if(Math.abs(dx)>3||Math.abs(dy)>3) drag.moved=true;
+  if(!drag.moved && (Math.abs(dx)>3||Math.abs(dy)>3)) drag.moved=true;
   if(!drag.moved) return;
-
-  // the block ignores pointer events while dragging, so elementFromPoint now
-  // returns the day column UNDER the cursor (even a different day)
-  const el=document.elementFromPoint(e.clientX,e.clientY);
-  const col=(el&&el.closest)?el.closest(".daycol"):null;
-  document.querySelectorAll(".daycol.drop-ok").forEach(c=>c.classList.remove("drop-ok"));
-  if(col) col.classList.add("drop-ok");
+  if(drag.raf) return;                 // an update is already queued for this frame
+  drag.raf=requestAnimationFrame(dragFrame);
+}
+function dragFrame(){
+  if(!drag){ return; }
+  drag.raf=0;
+  const x=drag.ptrX, y=drag.ptrY;
+  const dx=x-drag.startX, dy=y-drag.startY;
 
   // the block visually follows the pointer freely (both axes) so it can cross days
   drag.ev.style.transform=`translate(${dx}px, ${dy}px)`;
 
+  // the block ignores pointer events while dragging, so elementFromPoint returns
+  // the day column UNDER the cursor (even a different day)
+  const el=document.elementFromPoint(x,y);
+  const col=(el&&el.closest)?el.closest(".daycol"):null;
+  // only touch the DOM when the hovered column actually CHANGED (avoids a full
+  // querySelectorAll every frame)
+  if(col!==drag.hoverCol){
+    if(drag.hoverCol) drag.hoverCol.classList.remove("drop-ok");
+    if(col) col.classList.add("drop-ok");
+    drag.hoverCol=col;
+  }
+
   // compute the target slot/grid from whichever column is under the cursor
   const refCol = col || drag.ev.closest(".daycol");
+  if(!refCol) return;
   const rect=refCol.getBoundingClientRect();
-  const yTop=e.clientY-drag.grabDY-rect.top;
+  const yTop=y-drag.grabDY-rect.top;
   const dur=drag.job.duration||DEFAULT_DUR;
   let min=DAY_START*60 + Math.round((yTop/HOUR_PX)*60/SLOT_MIN)*SLOT_MIN;
   min=Math.max(DAY_START*60, Math.min(DAY_END*60-dur, min));
-  const grid = STATE.gridFilter!==0 ? STATE.gridFilter : ((e.clientX-rect.left) > rect.width/2 ? 2 : 1);
+  const grid = STATE.gridFilter!==0 ? STATE.gridFilter : ((x-rect.left) > rect.width/2 ? 2 : 1);
 
   drag.lastMin=min; drag.lastGrid=grid; drag.lastCol=col;
-  const tmEl=drag.ev.querySelector(".tm");
-  if(tmEl) tmEl.textContent=`${minToLabel(min)} – ${minToLabel(min+dur)}`;
+  // only rewrite the time label when it actually changed
+  if(min!==drag.lastLabelMin){
+    const tmEl=drag.ev.querySelector(".tm");
+    if(tmEl) tmEl.textContent=`${minToLabel(min)} – ${minToLabel(min+dur)}`;
+    drag.lastLabelMin=min;
+  }
 }
 async function onUp(e){
   if(!drag) return;
   window.removeEventListener("pointermove", onMove);
   window.removeEventListener("pointerup", onUp);
+  if(drag.raf){ cancelAnimationFrame(drag.raf); drag.raf=0; }   // stop any queued frame
   const ev=drag.ev, job=drag.job;
   ev.classList.remove("dragging");
   ev.style.transform="";
