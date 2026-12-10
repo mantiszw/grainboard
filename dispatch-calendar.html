@@ -763,7 +763,7 @@
   <div class="topbar">
     <!-- LEFT: brand + commodity filter + transporter filter -->
     <div class="left-zone">
-      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.8</span></div>
+      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.10</span></div>
       <select class="filter-sel" id="commodityFilter">
         <option value="__ALL__">All commodities</option>
       </select>
@@ -2051,7 +2051,7 @@ async function loadAll(){
       }
     }catch(e){ anyFail=true; lastErr=String(e&&e.message||e); console.error("[dispatch] load fail:", s.name, e); }
   }));
-  STATE.jobs=applyRecentMoves(all.filter(Boolean));   // don't let a stale reread revert a just-moved booking
+  STATE.jobs=applyRecentMoves(dedupeById(all.filter(Boolean)));   // collapse duplicate Ids, then hold recent moves
   STATE.loadedOnce=true;
   backfillNgrs();      // auto-fill blank NGRs from the grower directory + write back
   migrateCutoffBaselines();   // stamp a baseline on any pre-baseline cutoff, now jobs exist
@@ -3008,13 +3008,52 @@ const WRITE_COOLDOWN_MS=9000;
    moves, so a genuine write failure (reverted synchronously in onUp) is never
    masked. */
 const RECENT_MOVES=new Map();      // id -> {tipKey, tipMin, grid, until}
-const RECENT_MOVE_MS=15000;        // protect for up to 15s or until confirmed
+// Google's published read can keep returning the OLD row for a while after a
+// write (its own caching), so a 15s guard let a stale read flip a just-moved
+// booking back — the "bouncing between two slots" bug. Hold the local position
+// for up to 3 minutes, but clear the instant the sheet actually confirms it.
+const RECENT_MOVE_MS=180000;       // protect for up to 3 min or until confirmed
 function markRecentMove(job){
   RECENT_MOVES.set(job.id, {
     tipKey: job.tipDate?dayKey(job.tipDate):null,
     tipMin: job.tipMin, grid: job.grid,
     until: Date.now()+RECENT_MOVE_MS
   });
+}
+// Collapse rows that share the same Id. Two rows with one Id make the board
+// "bounce" between their positions on every refresh (one picked, then the other).
+// We keep ONE per Id: prefer the copy that matches a recent move on this device,
+// else the last occurrence in the sheet, and flag the clash so the sheet can be
+// cleaned (the real fix is removing the duplicate row / re-stamping its Id).
+let DUP_ID_WARNED="";
+function dedupeById(jobs){
+  const byId=new Map(); const dupIds=new Set();
+  jobs.forEach(j=>{
+    const id=j.id;
+    if(id==null||id===""){ return; }        // blank-Id rows handled elsewhere
+    if(!byId.has(id)){ byId.set(id, j); return; }
+    dupIds.add(id);
+    // there's already one for this id — decide which to keep
+    const kept=byId.get(id);
+    const g=RECENT_MOVES.get(id);
+    if(g){
+      // keep whichever matches the recent move; if neither does, keep the new one
+      const m=x=>x&&x.tipDate&&dayKey(x.tipDate)===g.tipKey&&x.tipMin===g.tipMin&&x.grid===g.grid;
+      if(m(kept)) return;                    // kept already matches → leave it
+      byId.set(id, j);                       // otherwise prefer the newer row
+    } else {
+      byId.set(id, j);                       // no guard → keep the last occurrence
+    }
+  });
+  // keep blank-Id rows as-is (they each render once; the Apps Script re-stamps them)
+  const blanks=jobs.filter(j=>j.id==null||j.id==="");
+  const out=[...byId.values(), ...blanks];
+  if(dupIds.size){
+    const msg=`⚠ ${dupIds.size} duplicate booking Id${dupIds.size>1?'s':''} in the sheet — clean to stop bouncing`;
+    if(DUP_ID_WARNED!==msg){ DUP_ID_WARNED=msg; try{ toast(msg, true); }catch(e){} }
+    console.warn("[dispatch] duplicate Ids:", [...dupIds]);
+  } else { DUP_ID_WARNED=""; }
+  return out;
 }
 // reconcile freshly-loaded sheet jobs against anything recently moved
 function applyRecentMoves(jobs){
