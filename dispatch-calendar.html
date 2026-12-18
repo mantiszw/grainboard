@@ -277,6 +277,13 @@
   .daycol.xmas-xmas .xmas-col-watermark{font-size:70px; opacity:.1; transform:rotate(0deg)}
   .xmas-foot-xl{color:#0e7a37 !important; opacity:.6 !important; font-size:12.5px !important;
     text-shadow:0 0 1px rgba(255,211,77,.6)}
+  /* big MERRY CHRISTMAS watermark across the column at the 7am line */
+  .xmas-banner{position:absolute; left:2px; right:2px; transform:translateY(-50%);
+    text-align:center; font-weight:900; letter-spacing:0; text-transform:uppercase;
+    font-size:clamp(16px, 2.0vw, 26px); line-height:1.05;
+    color:rgba(179,18,42,.17); text-shadow:0 1px 0 rgba(14,122,55,.12);
+    pointer-events:none; z-index:0; overflow:hidden}
+  .xmas-banner br{display:block}
   /* gentle snowfall down the Christmas Day column */
   .xmas-snowfall{position:absolute; inset:0;
     background-image:
@@ -906,7 +913,7 @@
   <div class="topbar">
     <!-- LEFT: brand + commodity filter + transporter filter -->
     <div class="left-zone">
-      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.16</span></div>
+      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.17</span></div>
       <select class="filter-sel" id="commodityFilter">
         <option value="__ALL__">All commodities</option>
       </select>
@@ -2545,10 +2552,12 @@ function render(){
     // festive decoration layer (pointer-events off so bookings still work on top)
     if(fk==="xmas"){
       // Christmas Day — the full works: snow, ornaments, "Merry Christmas"
+      const y7=(7-DAY_START)*HOUR_PX;   // vertical position of the 7am line
       html+=`<div class="xmas-col-deco xmas-deco-day" aria-hidden="true">`
         +`<div class="xmas-snowfall"></div>`
         +`<div class="xmas-garland xmas-garland-xl"></div>`
         +`<div class="xmas-col-emoji">🎄🎅⛄🦌🎁🔔✨</div>`
+        +`<div class="xmas-banner" style="top:${y7}px">MERRY<br>CHRISTMAS</div>`
         +`<div class="xmas-col-watermark">🎄</div>`
         +`<div class="xmas-col-foot xmas-foot-xl">⛄ MERRY CHRISTMAS ⛄</div>`
         +`</div>`;
