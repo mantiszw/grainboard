@@ -339,12 +339,13 @@
   .ev.eta.compact .eta-wm,.ev.eta.snug .eta-wm{display:none}
   /* ETA time text in blue so the "when" stands out (override darktext/.tm rules) */
   .ev.eta .tm, .ev.eta.darktext .tm{color:#2f6fe0;opacity:1;font-weight:800}
-  /* a clashing block pops to FULL grid-half width on hover/tap so you can read
-     it, then settles back — the quick way to read a double-booking */
+  /* A clashing block used to pop to FULL grid-half width on hover, which made it
+     grow OVER its neighbour and swallow every click meant for the block behind —
+     so a double-booked block felt impossible to click or move. It now just lifts
+     (shadow + raised z-index) WITHOUT changing width/left, so each block stays in
+     its own lane and is always clickable. Tap still opens it (peek no longer needed). */
   .ev[data-stack="1"]:hover, .ev[data-stack="1"].peek{
-    left:calc(var(--gb,0%) + 1px) !important;
-    width:calc(var(--gs,50%) - 2px) !important;
-    z-index:95 !important;
+    z-index:40;
     box-shadow:0 6px 20px rgba(0,0,0,.35);
   }
   .ev.dragging{opacity:.92;box-shadow:0 10px 26px rgba(0,0,0,.32);z-index:100;
@@ -763,7 +764,7 @@
   <div class="topbar">
     <!-- LEFT: brand + commodity filter + transporter filter -->
     <div class="left-zone">
-      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.11</span></div>
+      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.12</span></div>
       <select class="filter-sel" id="commodityFilter">
         <option value="__ALL__">All commodities</option>
       </select>
