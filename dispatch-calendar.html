@@ -763,7 +763,7 @@
   <div class="topbar">
     <!-- LEFT: brand + commodity filter + transporter filter -->
     <div class="left-zone">
-      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.10</span></div>
+      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.11</span></div>
       <select class="filter-sel" id="commodityFilter">
         <option value="__ALL__">All commodities</option>
       </select>
@@ -2933,11 +2933,12 @@ async function onUp(e){
     const id=ev.dataset.id;
     let j=STATE.jobs.find(x=>x.id===id) || drag.job;
     drag=null;
-    // clashing block: first tap peeks it to full width (read it), 2nd tap opens
-    if(ev.dataset.stack==="1" && !ev.classList.contains("peek")){
+    // clashing (side-by-side) block: bring it to full width AND open it on the
+    // SAME tap. (It used to peek on the first tap and only open on the second,
+    // which felt like the booking wouldn't open.)
+    if(ev.dataset.stack==="1"){
       document.querySelectorAll(".ev.peek").forEach(e=>e.classList.remove("peek"));
       ev.classList.add("peek");
-      return;
     }
     if(j){ if(j.isBusy) openBusy(j); else openEditor(j); }
     return;
