@@ -149,6 +149,21 @@
     border:1px solid var(--grid-line-strong);border-radius:8px;padding:5px 10px;cursor:pointer;white-space:nowrap}
   .announce-btn:hover{border-color:var(--accent);color:var(--accent)}
   .announce-btn.active{background:#fff7ed;border-color:#fed7aa;color:#9a3412}
+  /* shared countdown pill — label + live time remaining */
+  .countdown-pill{display:inline-flex;align-items:center;gap:7px;cursor:pointer;
+    font-size:12px;font-weight:700;color:#0b4a6f;background:#e7f3fb;
+    border:1px solid #bfe0f2;border-radius:999px;padding:5px 12px;white-space:nowrap}
+  .countdown-pill:hover{border-color:#6fb3d8}
+  .countdown-pill .cd-label{font-weight:700;color:#0b4a6f}
+  .countdown-pill .cd-time{font-weight:900;font-variant-numeric:tabular-nums;color:#0a6ea8}
+  .countdown-pill.cd-soon .cd-time{color:#c62828}          /* under 24h → red */
+  .countdown-pill.cd-done{background:#eafaf0;border-color:#9ad8b4;color:#1a7a44}
+  .countdown-pill.cd-done .cd-time{color:#1a7a44}
+  @media (max-width:640px){
+    .countdown-pill{font-size:11px;padding:4px 9px}
+    #countdownBtn{font-size:0;padding:5px 7px}
+    #countdownBtn::before{content:"⏳";font-size:13px}
+  }
   /* scrolling announcement ticker */
   .ticker{flex-shrink:0;display:flex;align-items:center;gap:10px;
     background:#1f2937;color:#fff;padding:7px 14px;overflow:hidden;cursor:pointer;
@@ -764,7 +779,7 @@
   <div class="topbar">
     <!-- LEFT: brand + commodity filter + transporter filter -->
     <div class="left-zone">
-      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.12</span></div>
+      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.13</span></div>
       <select class="filter-sel" id="commodityFilter">
         <option value="__ALL__">All commodities</option>
       </select>
@@ -799,6 +814,8 @@
       </div>
       <label class="cxlbl"><input type="checkbox" id="hideCancelled"> Hide cancelled</label>
       <button class="announce-btn" id="announceBtn" title="Set a scrolling announcement for everyone">📢 Announcement</button>
+      <button class="announce-btn" id="countdownBtn" title="Set a shared countdown timer for everyone">⏳ Countdown</button>
+      <span class="countdown-pill" id="countdownPill" style="display:none" title="Click to edit the countdown"></span>
       <button class="refresh-btn" id="undoBtn" title="Undo last action (Ctrl+Z)" style="display:none">↶</button>
       <button class="refresh-btn" id="refreshBtn" title="Refresh now">⟳</button>
       <span class="synced"><span class="status-dot" id="statusDot"></span><span id="syncedText">Loading…</span></span>
@@ -1522,6 +1539,108 @@ function editAnnounce(){
   }).catch(()=>toast("Set here, but didn't sync", true));
 }
 
+/* ---- shared COUNTDOWN timer (label + target time, synced like the cutoffs) ----
+   Rides inside the cutoffs payload ({countdown:{label,target}}) so it syncs to
+   everyone with NO Code.gs change and never touches the Pickups rows. The pill
+   ticks live every second on each device. */
+let COUNTDOWN = null;              // { label:String, target:Number(ms epoch) } or null
+function fmtCountdown(ms){
+  if(ms<=0) return "now";
+  const s=Math.floor(ms/1000);
+  const d=Math.floor(s/86400), h=Math.floor((s%86400)/3600),
+        m=Math.floor((s%3600)/60), sec=s%60;
+  if(d>0) return `${d}d ${h}h ${m}m`;
+  if(h>0) return `${h}h ${m}m ${sec}s`;
+  if(m>0) return `${m}m ${sec}s`;
+  return `${sec}s`;
+}
+function renderCountdown(){
+  const pill=document.getElementById("countdownPill");
+  const btn=document.getElementById("countdownBtn");
+  if(!pill) return;
+  if(!COUNTDOWN || !COUNTDOWN.target){
+    pill.style.display="none"; pill.className="countdown-pill";
+    if(btn) btn.classList.remove("active");
+    return;
+  }
+  const left=COUNTDOWN.target-Date.now();
+  const done=left<=0;
+  const soon=!done && left<86400000;        // under 24h
+  pill.style.display="inline-flex";
+  pill.className="countdown-pill"+(done?" cd-done":(soon?" cd-soon":""));
+  if(btn) btn.classList.add("active");
+  const lbl=esc(COUNTDOWN.label||"Countdown");
+  pill.innerHTML = done
+    ? `<span class="cd-label">${lbl}</span> <span class="cd-time">● now</span>`
+    : `<span class="cd-label">${lbl}</span> <span class="cd-time">${fmtCountdown(left)}</span>`;
+}
+// tick every second so the pill counts down live
+setInterval(renderCountdown, 1000);
+
+function editCountdown(){
+  const curLabel = COUNTDOWN ? (COUNTDOWN.label||"") : "";
+  const label=prompt("Countdown label — what are we counting down to?\n(e.g. \"Vessel loads\", \"Barley cutoff\")\n\nLeave blank and OK to clear the countdown.", curLabel);
+  if(label===null) return;                  // cancelled
+  if(!label.trim()){ COUNTDOWN=null; renderCountdown(); saveCountdown(); toast("Countdown cleared"); return; }
+  // default the date box to the current target, else tomorrow 9am
+  let def;
+  if(COUNTDOWN && COUNTDOWN.target){ def=isoLocal(new Date(COUNTDOWN.target)); }
+  else { const d=new Date(); d.setDate(d.getDate()+1); d.setHours(9,0,0,0); def=isoLocal(d); }
+  const when=prompt(`When does "${label.trim()}" happen?\n\nType a date & time:\n  • 2026-12-24 06:00\n  • 24 Dec 6am\n  • 24/12 06:00`, def);
+  if(when===null) return;
+  const target=parseWhen(when);
+  if(!target){ toast("Couldn't read that date/time", true); return; }
+  COUNTDOWN={ label:label.trim(), target };
+  renderCountdown(); saveCountdown();
+  toast(`Countdown set: ${label.trim()}`);
+}
+// format a Date as "YYYY-MM-DD HH:MM" in local time (for the prompt default)
+function isoLocal(d){
+  const p=n=>String(n).padStart(2,"0");
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+// parse a typed date+time into an epoch ms (local). Handles ISO, "24 Dec 6am",
+// "24/12 06:00", "6pm", etc. Returns 0 if unreadable.
+function parseWhen(s){
+  s=(s||"").trim(); if(!s) return 0;
+  const MO={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+  const now=new Date();
+  let y,mo,da,hh=0,mm=0, timePart="", datePart=s;
+  // pull a trailing time off the end: "6am", "6:30pm", "06:00"
+  const tm=s.match(/(\d{1,2})(?::(\d{2}))?\s*([ap]m)?\s*$/i);
+  // ISO: 2026-12-24 06:00 / 2026-12-24T06:00
+  let m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T]+(\d{1,2}):(\d{2}))?/);
+  if(m){ y=+m[1]; mo=+m[2]-1; da=+m[3]; if(m[4]!==undefined){hh=+m[4]; mm=+m[5];} return new Date(y,mo,da,hh,mm).getTime(); }
+  // "24 Dec", "24 Dec 6am", "24/12", "24/12/2026"
+  m=s.match(/^(\d{1,2})\s+([A-Za-z]{3,})/);
+  if(m){ da=+m[1]; mo=MO[m[2].slice(0,3).toLowerCase()];
+    if(mo===undefined) return 0; y=now.getFullYear();
+    const rest=s.slice(m[0].length); const t=parseClock(rest); hh=t.h; mm=t.m;
+    let out=new Date(y,mo,da,hh,mm); if(out.getTime()<now.getTime()-3600000) out=new Date(y+1,mo,da,hh,mm);
+    return out.getTime(); }
+  m=s.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/);
+  if(m){ da=+m[1]; mo=+m[2]-1; y=m[3]?(+m[3]<100?2000+ +m[3]:+m[3]):now.getFullYear();
+    const rest=s.slice(m[0].length); const t=parseClock(rest); hh=t.h; mm=t.m;
+    let out=new Date(y,mo,da,hh,mm); if(!m[3] && out.getTime()<now.getTime()-3600000) out=new Date(y+1,mo,da,hh,mm);
+    return out.getTime(); }
+  return 0;
+}
+function parseClock(s){
+  const m=(s||"").match(/(\d{1,2})(?::(\d{2}))?\s*([ap]m)?/i);
+  if(!m) return {h:0,m:0};
+  let h=+m[1], mm=m[2]?+m[2]:0; const ap=(m[3]||"").toLowerCase();
+  if(ap==="pm" && h<12) h+=12; if(ap==="am" && h===12) h=0;
+  return {h,m:mm};
+}
+function saveCountdown(){
+  try{ localStorage.setItem("dispatch_countdown", JSON.stringify(COUNTDOWN)); }catch(e){}
+  if(!CUTOFF_URL || CUTOFF_URL.startsWith("PASTE_")){ return; }   // syncs via cutoffs store
+  postAction(CUTOFF_URL, {action:"savecutoffs", text:cutoffPayload()}).catch(()=>{});
+}
+function loadLocalCountdown(){
+  try{ const r=localStorage.getItem("dispatch_countdown"); if(r){ COUNTDOWN=JSON.parse(r)||null; } }catch(e){}
+}
+
 /* ======================= SHIPMENT CUTOFFS ===================================
    Shared targets like "Barley · 3 Dec · 381t". Every load of that commodity
    tipping ON OR BEFORE the date counts toward it (unless the load is opted out),
@@ -1584,6 +1703,10 @@ async function loadCutoffs(){
       CUTOFFS=Array.isArray(obj.list)?obj.list:[];
       CUTOFF_EXCLUDES=Array.isArray(obj.excludes)?obj.excludes:[];
       TRUCK_TS=+obj.truck||0;                           // shared easter-egg trigger
+      // shared countdown (null if none); update the live pill
+      COUNTDOWN=(obj.countdown&&obj.countdown.target)?{label:String(obj.countdown.label||""),target:+obj.countdown.target}:null;
+      try{ localStorage.setItem("dispatch_countdown", JSON.stringify(COUNTDOWN)); }catch(e){}
+      renderCountdown();
     }
     saveLocalCutoffs();                                 // mirror to this device too
     maybeDriveTruck();                                  // play the truck if someone honked
@@ -1618,7 +1741,7 @@ function migrateCutoffBaselines(){
 }
 // one place that builds the shared payload, so cutoffs AND the truck ping always
 // travel together and neither save clobbers the other's field.
-function cutoffPayload(){ return JSON.stringify({list:CUTOFFS, excludes:CUTOFF_EXCLUDES, truck:TRUCK_TS}); }
+function cutoffPayload(){ return JSON.stringify({list:CUTOFFS, excludes:CUTOFF_EXCLUDES, truck:TRUCK_TS, countdown:COUNTDOWN}); }
 function saveCutoffs(){
   saveLocalCutoffs();   // always keep a device copy so it survives refresh/reload
   render();             // reflect locally at once
@@ -2031,6 +2154,7 @@ async function loadAll(){
   loadAnnounce();   // pull the shared scrolling announcement
   loadHiddenCutoffs(); // this device's hidden-cutoff list (personal declutter)
   loadLocalCutoffs(); // show this device's cutoffs instantly…
+  loadLocalCountdown(); renderCountdown();   // show this device's countdown instantly
   loadCutoffs();    // …then reconcile with the shared (Other sheet) copy
   armTruckTrigger(); // 🚚 hidden easter egg: 3 quick taps on the version label
   const all=[];
@@ -4105,6 +4229,10 @@ document.getElementById("refreshBtn").onclick=async()=>{
 };
 document.getElementById("announceBtn").onclick=editAnnounce;
 document.getElementById("ticker").onclick=editAnnounce;
+(function(){
+  const cb=document.getElementById("countdownBtn"); if(cb) cb.onclick=editCountdown;
+  const cp=document.getElementById("countdownPill"); if(cp) cp.onclick=editCountdown;
+})();
 document.getElementById("undoBtn").onclick=doUndo;
 // Ctrl+Z / Cmd+Z → undo last board action (ignore while typing in a field)
 document.addEventListener("keydown",(e)=>{
