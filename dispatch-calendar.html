@@ -274,7 +274,7 @@
       radial-gradient(circle at 16px 8px,#ffd34d 3px,transparent 4px);
     background-size:20px 18px}
   .daycol.xmas-xmas .xmas-col-emoji{top:22px; font-size:16px}
-  .daycol.xmas-xmas .xmas-col-watermark{font-size:70px; opacity:.1; transform:rotate(0deg)}
+  .daycol.xmas-xmas .xmas-col-watermark{font-size:140px; opacity:.15; transform:rotate(0deg)}
   .xmas-foot-xl{color:#0e7a37 !important; opacity:.6 !important; font-size:12.5px !important;
     text-shadow:0 0 1px rgba(255,211,77,.6)}
   /* big MERRY CHRISTMAS watermark across the column at the 7am line */
@@ -298,6 +298,42 @@
     background-size:100% 100%; opacity:.85; animation:xmas-snowcol 7s linear infinite}
   @keyframes xmas-snowcol{0%{background-position:0 -30px,0 -50px,0 -20px,0 -70px,0 -40px,0 -60px,0 -10px,0 -80px}
     100%{background-position:0 110%,0 110%,0 110%,0 110%,0 110%,0 110%,0 110%,0 110%}}
+  /* ===== Boxing Day Test — cricket theme ===== */
+  .dayhead.xmas-cricket{
+    background:linear-gradient(180deg,#1b7a3a 0%,#115e2b 100%) !important;
+    box-shadow:inset 0 0 0 2px #e8c34a;
+  }
+  .dayhead.xmas-cricket .dow, .dayhead.xmas-cricket .dnum{color:#fff !important;
+    text-shadow:0 1px 3px rgba(0,0,0,.4)}
+  .dayhead.xmas-cricket .xmas-head-deco{display:block; font-size:15px; letter-spacing:3px;
+    margin-bottom:2px; filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))}
+  /* the pitch-green field with a cream cricket-pitch strip down the middle */
+  .daycol.xmas-cricket{
+    background:
+      linear-gradient(90deg, transparent 0 38%, rgba(222,206,150,.45) 38% 62%, transparent 62% 100%),
+      linear-gradient(180deg,#eaf6ea 0%,#dff0df 100%) !important;
+    box-shadow:inset 4px 0 0 #1b7a3a, inset -4px 0 0 #1b7a3a;
+  }
+  /* crease lines on the "pitch" strip */
+  .cricket-pitch{position:absolute; inset:0; pointer-events:none;
+    background-image:
+      linear-gradient(90deg, rgba(120,90,40,.5) 0 2px, transparent 2px),
+      linear-gradient(90deg, rgba(120,90,40,.5) 0 2px, transparent 2px);
+    background-size:24% 100%, 24% 100%;
+    background-position:38% 0, 62% 0; background-repeat:no-repeat}
+  .cricket-col-emoji{position:absolute; top:18px; left:0; right:0; text-align:center;
+    font-size:16px; letter-spacing:1px; opacity:.9}
+  .cricket-watermark{position:absolute; top:42%; left:0; right:0; text-align:center;
+    font-size:140px; opacity:.17; line-height:1; transform:rotate(-6deg);
+    animation:xmas-bob 3.4s ease-in-out infinite}
+  .cricket-banner{position:absolute; left:2px; right:2px; transform:translateY(-50%);
+    text-align:center; font-weight:900; letter-spacing:0; text-transform:uppercase;
+    font-size:clamp(15px, 1.9vw, 24px); line-height:1.05;
+    color:rgba(17,94,43,.22); text-shadow:0 1px 0 rgba(232,195,74,.25);
+    pointer-events:none; z-index:0; overflow:hidden}
+  .cricket-foot{position:absolute; bottom:12px; left:0; right:0; text-align:center;
+    font-size:12.5px; font-weight:900; letter-spacing:1px; color:#115e2b; opacity:.6;
+    text-transform:uppercase}
   /* scrolling announcement ticker */
   .ticker{flex-shrink:0;display:flex;align-items:center;gap:10px;
     background:#1f2937;color:#fff;padding:7px 14px;overflow:hidden;cursor:pointer;
@@ -913,7 +949,7 @@
   <div class="topbar">
     <!-- LEFT: brand + commodity filter + transporter filter -->
     <div class="left-zone">
-      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.19</span></div>
+      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.22</span></div>
       <select class="filter-sel" id="commodityFilter">
         <option value="__ALL__">All commodities</option>
       </select>
@@ -1349,8 +1385,9 @@ function commodityOptions(){
 // Each day gets a "kind": "party" (green party look) or "xmas" (full Christmas Day).
 // Remove an entry to turn that day off.
 const FESTIVE_DAYS = {
-  20261118: "party",   // Fri 18 Dec 2026 — Christmas party
-  20261125: "xmas"     // Thu 25 Dec 2026 — Christmas Day
+  20261118: "party",    // Fri 18 Dec 2026 — Christmas party
+  20261125: "xmas",     // Thu 25 Dec 2026 — Christmas Day
+  20261126: "cricket"   // Fri 26 Dec 2026 — Boxing Day Test 🏏
 };
 function festiveKind(d){ return FESTIVE_DAYS[dayKey(d)] || ""; }
 const DAY_START = 5;   // 5am
@@ -1359,7 +1396,7 @@ const HOUR_PX   = 72;  // vertical px per hour (18px per 15-min slot)
 const GUTTER_PX = 44;
 const SLOT_MIN  = 15;  // snap granularity when dragging + resizing
 const DEFAULT_DUR = 45; // minutes, for jobs with no stored Duration
-const MIN_DUR = 15, MAX_DUR = 8*60;
+const MIN_DUR = 15, MAX_DUR = 19*60;   // up to a full calendar day (5am–midnight = 19h)
 function durFrom(v){
   const n=parseInt(v,10);
   if(isNaN(n)||n<=0) return DEFAULT_DUR;
@@ -2510,7 +2547,7 @@ function render(){
     const alt=(di%2===1)?" dayalt":"";
     const fk=festiveKind(d);
     const party=fk?` xmas-day xmas-${fk}`:"";
-    const headDeco = fk==="xmas" ? "🎄⛄🎁" : (fk==="party" ? "🎅🍺🎄" : "");
+    const headDeco = fk==="xmas" ? "🎄⛄🎁" : (fk==="party" ? "🎅🍺🎄" : (fk==="cricket" ? "🏏🇦🇺🏆" : ""));
     html+=`<div class="dayhead${today?" today":""}${alt}${party}">
       ${fk?`<span class="xmas-head-deco">${headDeco}</span>`:""}
       <span class="dow">${WD[d.getDay()]}</span>
@@ -2568,6 +2605,16 @@ function render(){
         +`<div class="xmas-col-emoji">🎄🎅🍺🎁✨</div>`
         +`<div class="xmas-col-watermark">🎅🍺</div>`
         +`<div class="xmas-col-foot">🎄 PARTY TIME 🎄</div>`
+        +`</div>`;
+    } else if(fk==="cricket"){
+      // Boxing Day Test — cricket theme (like Christmas Day, but cricket)
+      const y7=(7-DAY_START)*HOUR_PX;   // 7am line
+      html+=`<div class="xmas-col-deco cricket-deco-day" aria-hidden="true">`
+        +`<div class="cricket-pitch"></div>`
+        +`<div class="cricket-col-emoji">🏏🏆🇦🇺⚡🔥</div>`
+        +`<div class="cricket-banner" style="top:${y7}px">BOXING DAY<br>TEST</div>`
+        +`<div class="cricket-watermark">🏏</div>`
+        +`<div class="cricket-foot">🏏 HOWZAT! 🏏</div>`
         +`</div>`;
     }
     // hour lines
