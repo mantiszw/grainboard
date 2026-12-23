@@ -913,7 +913,7 @@
   <div class="topbar">
     <!-- LEFT: brand + commodity filter + transporter filter -->
     <div class="left-zone">
-      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.17</span></div>
+      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.19</span></div>
       <select class="filter-sel" id="commodityFilter">
         <option value="__ALL__">All commodities</option>
       </select>
@@ -2466,6 +2466,7 @@ function buildLegend(){/* legend removed */}
 
 function render(){
   if(typeof killStrayBands==="function" && !band) killStrayBands();  // no stranded selection boxes
+  if(typeof dropGhostTwins==="function") STATE.jobs=dropGhostTwins(STATE.jobs);  // no phantom twin blocks
   if(typeof buildCommodityFilter==="function") buildCommodityFilter();  // keep commodity list current
   const cal=document.getElementById("cal");
   document.getElementById("state").style.display = STATE.jobs.length||STATE.loadedOnce ? "none":"flex";
@@ -3346,6 +3347,30 @@ function markRecentMove(job){
 // else the last occurrence in the sheet, and flag the clash so the sheet can be
 // cleaned (the real fix is removing the duplicate row / re-stamping its Id).
 let DUP_ID_WARNED="";
+// ---- ghost-load guard ----
+// A newly added/duplicated booking shows instantly as a "tmp…" block, then the
+// sheet row arrives with a real Id. For a moment BOTH can be on screen = a phantom
+// twin; deleting one deletes the single booking they both point at, so both vanish.
+// This collapses two blocks that are clearly the SAME booking (same transporter,
+// grower, day, time, grid, commodity+grade) — keeping the real-Id one and dropping
+// the tmp twin. Non-destructive to anything else.
+function dropGhostTwins(jobs){
+  if(!jobs || jobs.length<2) return jobs;
+  const sig=j=>[j.sheetKey,(j.site||"").trim().toLowerCase(),j.tipDate?dayKey(j.tipDate):"",
+                j.tipMin,j.grid,(j.commodity||"").trim().toLowerCase(),(j.grade||"").trim().toLowerCase()].join("|");
+  const bySig=new Map(); const order=[];
+  jobs.forEach(j=>{
+    if(j.isBusy){ order.push(j); return; }             // busy blocks never merge
+    const k=sig(j); const prev=bySig.get(k);
+    if(!prev){ bySig.set(k,j); order.push(j); return; }
+    const prevTmp=/^tmp/.test(prev.id||""), curTmp=/^tmp/.test(j.id||"");
+    if(prevTmp && !curTmp){                              // real replaces the tmp twin
+      const i=order.indexOf(prev); if(i>=0) order[i]=j; bySig.set(k,j);
+    }
+    // else: drop j (the duplicate twin)
+  });
+  return order;
+}
 function dedupeById(jobs){
   const byId=new Map(); const dupIds=new Set();
   jobs.forEach(j=>{
@@ -3367,7 +3392,9 @@ function dedupeById(jobs){
   });
   // keep blank-Id rows as-is (they each render once; the Apps Script re-stamps them)
   const blanks=jobs.filter(j=>j.id==null||j.id==="");
-  const out=[...byId.values(), ...blanks];
+  let out=[...byId.values(), ...blanks];
+
+  out=dropGhostTwins(out);
   if(dupIds.size){
     const msg=`⚠ ${dupIds.size} duplicate booking Id${dupIds.size>1?'s':''} in the sheet — clean to stop bouncing`;
     if(DUP_ID_WARNED!==msg){ DUP_ID_WARNED=msg; try{ toast(msg, true); }catch(e){} }
@@ -3678,8 +3705,21 @@ function renderEditor(){
   // ---- BUSY-TIME editor: just date, grid, time, duration, label ----
   if(isBusy){
     const sv = EDIT.services[0];
-    const durOpts = [15,30,45,60,90,120,180,240,360,480].map(m=>
-      `<option value="${m}" ${(+sv.duration===m)?"selected":""}>${m} min</option>`).join("");
+    // busy blocks can run much longer than a booking — short steps, then hours,
+    // up to a full day (5am–midnight = ${(DAY_END-DAY_START)} h). The current value
+    // is included even if it's not a listed step, so nothing is lost.
+    const fullDayMin=(DAY_END-DAY_START)*60;   // 1140 = whole calendar day
+    const durSteps=[15,30,45,60,90,120,180,240,300,360,420,480,540,600,660,720,
+                    780,840,900,960,1020,1080,fullDayMin];
+    const durSet=[...new Set(durSteps.concat(+sv.duration||0).filter(m=>m>0))].sort((a,b)=>a-b);
+    const durLabel=m=>{
+      if(m>=fullDayMin) return "All day";
+      if(m<60) return m+" min";
+      const h=Math.floor(m/60), mm=m%60;
+      return mm? `${h}h ${mm}m` : `${h}h`;
+    };
+    const durOpts = durSet.map(m=>
+      `<option value="${m}" ${(+sv.duration===m)?"selected":""}>${durLabel(m)}</option>`).join("");
     const busyHTML=`
       <div class="m-head">
         <span class="m-title">${title}</span>
