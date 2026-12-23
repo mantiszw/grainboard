@@ -334,6 +334,68 @@
   .cricket-foot{position:absolute; bottom:12px; left:0; right:0; text-align:center;
     font-size:12.5px; font-weight:900; letter-spacing:1px; color:#115e2b; opacity:.6;
     text-transform:uppercase}
+  /* ===== New Year's Day — midnight fireworks ===== */
+  .dayhead.xmas-newyear{
+    background:linear-gradient(180deg,#2a1b5e 0%,#140b33 100%) !important;
+    box-shadow:inset 0 0 0 2px #ffd34d;
+  }
+  .dayhead.xmas-newyear .dow, .dayhead.xmas-newyear .dnum{color:#ffe08a !important;
+    text-shadow:0 1px 4px rgba(0,0,0,.5)}
+  .dayhead.xmas-newyear .xmas-head-deco{display:block; font-size:15px; letter-spacing:3px}
+  .daycol.xmas-newyear{
+    background:
+      radial-gradient(circle at 30% 20%, rgba(255,211,77,.12), transparent 40%),
+      radial-gradient(circle at 70% 35%, rgba(255,107,107,.12), transparent 40%),
+      linear-gradient(180deg,#f3f0ff 0%,#efeaff 100%) !important;
+    box-shadow:inset 4px 0 0 #6a4ce0, inset -4px 0 0 #b3122a, inset 0 5px 0 #ffd34d;
+  }
+  .ny-fireworks{position:absolute; inset:0; pointer-events:none;
+    background-image:
+      radial-gradient(3px 3px at 20% 15%, #ffd34d, transparent),
+      radial-gradient(2px 2px at 60% 10%, #ff6b6b, transparent),
+      radial-gradient(2px 2px at 80% 25%, #7ad1ff, transparent),
+      radial-gradient(3px 3px at 35% 30%, #9affa0, transparent),
+      radial-gradient(2px 2px at 75% 55%, #ffd34d, transparent),
+      radial-gradient(2px 2px at 25% 60%, #ff6b6b, transparent);
+    background-size:100% 100%; opacity:.8; animation:xmas-blink 1.6s steps(2) infinite}
+  .ny-col-emoji{position:absolute; top:18px; left:0; right:0; text-align:center;
+    font-size:16px; letter-spacing:1px; opacity:.95}
+  .ny-banner{position:absolute; left:2px; right:2px; transform:translateY(-50%);
+    text-align:center; font-weight:900; letter-spacing:0; text-transform:uppercase;
+    font-size:clamp(14px,1.8vw,22px); line-height:1.08;
+    color:rgba(106,76,224,.22); text-shadow:0 1px 0 rgba(255,211,77,.3);
+    pointer-events:none; z-index:0; overflow:hidden}
+  .ny-banner .ny-year{color:rgba(179,18,42,.3); font-size:1.3em}
+  .ny-watermark{position:absolute; top:42%; left:0; right:0; text-align:center;
+    font-size:140px; opacity:.14; line-height:1; animation:xmas-bob 3s ease-in-out infinite}
+  .ny-foot{position:absolute; bottom:12px; left:0; right:0; text-align:center;
+    font-size:12.5px; font-weight:900; letter-spacing:1px; color:#6a4ce0; opacity:.6;
+    text-transform:uppercase}
+  /* ===== Public holiday — relaxed beachy day off ===== */
+  .dayhead.xmas-holiday{
+    background:linear-gradient(180deg,#1aa5c7 0%,#0e7fa0 100%) !important;
+    box-shadow:inset 0 0 0 2px #ffe08a;
+  }
+  .dayhead.xmas-holiday .dow, .dayhead.xmas-holiday .dnum{color:#fff !important;
+    text-shadow:0 1px 3px rgba(0,0,0,.35)}
+  .dayhead.xmas-holiday .xmas-head-deco{display:block; font-size:15px; letter-spacing:3px}
+  .daycol.xmas-holiday{
+    background:
+      linear-gradient(180deg,#eaf8ff 0%,#fff6e0 100%) !important;
+    box-shadow:inset 4px 0 0 #1aa5c7, inset -4px 0 0 #ffb347;
+  }
+  .hol-col-emoji{position:absolute; top:18px; left:0; right:0; text-align:center;
+    font-size:16px; letter-spacing:1px; opacity:.9}
+  .hol-banner{position:absolute; left:2px; right:2px; transform:translateY(-50%);
+    text-align:center; font-weight:900; letter-spacing:0; text-transform:uppercase;
+    font-size:clamp(15px,1.9vw,24px); line-height:1.05;
+    color:rgba(14,127,160,.22); text-shadow:0 1px 0 rgba(255,179,71,.3);
+    pointer-events:none; z-index:0; overflow:hidden}
+  .hol-watermark{position:absolute; top:42%; left:0; right:0; text-align:center;
+    font-size:140px; opacity:.14; line-height:1; animation:xmas-bob 3.6s ease-in-out infinite}
+  .hol-foot{position:absolute; bottom:12px; left:0; right:0; text-align:center;
+    font-size:12.5px; font-weight:900; letter-spacing:1px; color:#0e7fa0; opacity:.6;
+    text-transform:uppercase}
   /* scrolling announcement ticker */
   .ticker{flex-shrink:0;display:flex;align-items:center;gap:10px;
     background:#1f2937;color:#fff;padding:7px 14px;overflow:hidden;cursor:pointer;
@@ -949,7 +1011,7 @@
   <div class="topbar">
     <!-- LEFT: brand + commodity filter + transporter filter -->
     <div class="left-zone">
-      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.22</span></div>
+      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.23</span></div>
       <select class="filter-sel" id="commodityFilter">
         <option value="__ALL__">All commodities</option>
       </select>
@@ -1387,7 +1449,9 @@ function commodityOptions(){
 const FESTIVE_DAYS = {
   20261118: "party",    // Fri 18 Dec 2026 — Christmas party
   20261125: "xmas",     // Thu 25 Dec 2026 — Christmas Day
-  20261126: "cricket"   // Fri 26 Dec 2026 — Boxing Day Test 🏏
+  20261126: "cricket",  // Fri 26 Dec 2026 — Boxing Day Test 🏏
+  20261128: "holiday",  // Mon 28 Dec 2026 — public holiday 🌴
+  20270001: "newyear"   // Fri  1 Jan 2027 — New Year's Day 🎉 (month is 0-indexed → 0001)
 };
 function festiveKind(d){ return FESTIVE_DAYS[dayKey(d)] || ""; }
 const DAY_START = 5;   // 5am
@@ -2547,7 +2611,8 @@ function render(){
     const alt=(di%2===1)?" dayalt":"";
     const fk=festiveKind(d);
     const party=fk?` xmas-day xmas-${fk}`:"";
-    const headDeco = fk==="xmas" ? "🎄⛄🎁" : (fk==="party" ? "🎅🍺🎄" : (fk==="cricket" ? "🏏🇦🇺🏆" : ""));
+    const headDeco = fk==="xmas" ? "🎄⛄🎁" : (fk==="party" ? "🎅🍺🎄" : (fk==="cricket" ? "🏏🇦🇺🏆"
+      : (fk==="newyear" ? "🎆🥂🎉" : (fk==="holiday" ? "🌴☀️😎" : ""))));
     html+=`<div class="dayhead${today?" today":""}${alt}${party}">
       ${fk?`<span class="xmas-head-deco">${headDeco}</span>`:""}
       <span class="dow">${WD[d.getDay()]}</span>
@@ -2615,6 +2680,25 @@ function render(){
         +`<div class="cricket-banner" style="top:${y7}px">BOXING DAY<br>TEST</div>`
         +`<div class="cricket-watermark">🏏</div>`
         +`<div class="cricket-foot">🏏 HOWZAT! 🏏</div>`
+        +`</div>`;
+    } else if(fk==="newyear"){
+      // New Year's Day — fireworks, champagne, "Happy New Year 2027"
+      const y7=(7-DAY_START)*HOUR_PX;
+      html+=`<div class="xmas-col-deco ny-deco-day" aria-hidden="true">`
+        +`<div class="ny-fireworks"></div>`
+        +`<div class="ny-col-emoji">🎆🥂🎉🍾✨🎊</div>`
+        +`<div class="ny-banner" style="top:${y7}px">HAPPY<br>NEW YEAR<br><span class="ny-year">2027</span></div>`
+        +`<div class="ny-watermark">🎆</div>`
+        +`<div class="ny-foot">🥂 CHEERS TO 2027 🥂</div>`
+        +`</div>`;
+    } else if(fk==="holiday"){
+      // Public holiday — relaxed beachy day-off theme
+      const y7=(7-DAY_START)*HOUR_PX;
+      html+=`<div class="xmas-col-deco hol-deco-day" aria-hidden="true">`
+        +`<div class="hol-col-emoji">🌴☀️🏖️🍹😎</div>`
+        +`<div class="hol-banner" style="top:${y7}px">PUBLIC<br>HOLIDAY</div>`
+        +`<div class="hol-watermark">🌴</div>`
+        +`<div class="hol-foot">😎 DAY OFF 😎</div>`
         +`</div>`;
     }
     // hour lines
