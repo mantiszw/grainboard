@@ -1011,7 +1011,7 @@
   <div class="topbar">
     <!-- LEFT: brand + commodity filter + transporter filter -->
     <div class="left-zone">
-      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.23</span></div>
+      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.24</span></div>
       <select class="filter-sel" id="commodityFilter">
         <option value="__ALL__">All commodities</option>
       </select>
@@ -2820,7 +2820,7 @@ function placeHere(date, min, grid){
     const writes=base.services.map(sv=>{
       const off=(parseTimeMin(sv.time)-anchor)||0;
       return postAction(base.url,{action:"update",id:sv.id,fields:{
-        tipDate:isoDate(date), tipTime:minToSheetTime(min+off), grid:String(grid) }});
+        tipDate:sheetDate(date), tipTime:minToSheetTime(min+off), grid:String(grid) }});
     });
     Promise.all(writes).then(rs=>{ rs.every(r=>r&&r.ok)?toast("Rescheduled"):(toast("Didn't save — refreshing",true),loadAll()); })
       .catch(()=>{ toast("Move failed — refreshing",true); loadAll(); });
@@ -2895,7 +2895,7 @@ function doRepeat(){
 /* create one booking (possibly split) at a slot, from a snapshot of fields */
 function createBookingAt(base, date, min, grid){
   const url=base.url, sheetKey=base.sheetKey;
-  const dateISO=isoDate(date);
+  const dateISO=sheetDate(date);   // friendly "Tue 5 Jan" written to the sheet
   // belt-and-braces: if the snapshot lost grower contact details, recover them
   // from the grower directory (by farm/business name, then grower name)
   if(!base.contact || !base.phone){
@@ -3306,7 +3306,7 @@ async function onGroupUp(e){
 
   // write each one back (parallel); revert ALL if any fails
   const writes=g.items.map(({job})=>writeBack(job,{ id:job.id, grid:String(job.grid||1),
-    tipDate:isoDate(job.tipDate), tipTime:minToSheetTime(job.tipMin) }));
+    tipDate:sheetDate(job.tipDate), tipTime:minToSheetTime(job.tipMin) }));
   const results=await Promise.all(writes);
   if(results.every(Boolean)){
     g.items.forEach(({job})=>markRecentMove(job));   // guard each against a stale reread
@@ -3425,7 +3425,7 @@ async function onUp(e){
 
   // write back
   const payload={ id:job.id, grid:String(grid),
-    tipDate:isoDate(newDate), tipTime:minToSheetTime(min) };
+    tipDate:sheetDate(newDate), tipTime:minToSheetTime(min) };
   const ok=await writeBack(job, payload);
   if(ok){
     markRecentMove(job);   // guard against a stale reread snapping it back
@@ -3441,6 +3441,13 @@ async function onUp(e){
 function dateFromKey(k){ const y=Math.floor(k/10000),m=Math.floor((k%10000)/100),d=k%100; return new Date(y,m,d); }
 function daysBetweenKeys(a,b){ return Math.round((dateFromKey(b)-dateFromKey(a))/86400000); }
 function isoDate(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+// Friendly date the board WRITES BACK to the sheet — "Tue 5 Jan" — so moved/edited
+// bookings keep the same human format the sheet uses by hand, instead of ISO
+// "2027-01-05" (which looked "randomly changed" and can confuse Google's date cell).
+function sheetDate(d){
+  if(!(d instanceof Date) || isNaN(d)) return "";
+  return WD[d.getDay()]+" "+d.getDate()+" "+MONTHS[d.getMonth()];
+}
 
 let PENDING_WRITES=0;   // in-flight sheet writes; auto-refresh waits for these
 let LAST_WRITE_AT=0;    // when the last write finished — the sheet needs a few
@@ -3716,7 +3723,7 @@ function openBusy(job){
 function saveBusy(){
   const url=EDIT.url, sheetKey=EDIT.sheetKey;
   const site=document.getElementById("editSite").value.trim()||"NO TRUCKS";
-  const dateISO=EDIT.date?isoDate(EDIT.date):"";
+  const dateISO=EDIT.date?sheetDate(EDIT.date):"";
   const tipDate=EDIT.date;
   const sv=EDIT.services[0];
   const tmin=parseTimeMin(sv.time);
@@ -3759,7 +3766,7 @@ function deleteBusy(){
 function renderEditor(){
   const opts=commodityOptions();
   const dateStr = EDIT.date ? `${WD[EDIT.date.getDay()]}, ${EDIT.date.getDate()} ${MONTHS[EDIT.date.getMonth()]} ${EDIT.date.getFullYear()}` : "";
-  const dateISO = EDIT.date ? isoDate(EDIT.date) : "";
+  const dateISO = EDIT.date ? sheetDate(EDIT.date) : "";
 
   const servicesHTML = EDIT.services.map((sv,idx)=>{
     // commodity select options. Match the stored commodity+grade to an option
@@ -4302,7 +4309,7 @@ function saveAppt(){
   const note=(EDIT.note||"").trim();     // Marleys' "Note" column — preserved, not edited here
   const notes=(EDIT.notes||"").trim();   // our team note — the "Notes" column + 📩 on board
   const tag=(EDIT.tag||"").trim();
-  const dateISO = EDIT.date ? isoDate(EDIT.date) : "";
+  const dateISO = EDIT.date ? sheetDate(EDIT.date) : "";
   const tipDate = EDIT.date;
   const services=EDIT.services.map(s=>({...s}));
   const toDelete=(EDIT._toDelete||[]).slice();
@@ -4408,7 +4415,7 @@ function moveToTransporter(){
   const note=(EDIT.note||"").trim();     // Marleys' column, carried on the local job only
   const notes=(EDIT.notes||"").trim();   // our team note → written to "Notes"
   const tag=(EDIT.tag||"").trim();
-  const dateISO=EDIT.date?isoDate(EDIT.date):"";
+  const dateISO=EDIT.date?sheetDate(EDIT.date):"";
   const tipDate=EDIT.date;
   const services=EDIT.services.map(s=>({...s}));
   const oldIds=(EDIT.origIds||[]).slice();
