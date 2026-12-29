@@ -1011,7 +1011,7 @@
   <div class="topbar">
     <!-- LEFT: brand + commodity filter + transporter filter -->
     <div class="left-zone">
-      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.24</span></div>
+      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.25</span></div>
       <select class="filter-sel" id="commodityFilter">
         <option value="__ALL__">All commodities</option>
       </select>
@@ -2363,6 +2363,15 @@ function parseDate(s){
       return new Date(year,mon,day);
     }
   }
+  // Raw Google date serial (a true-date cell can arrive as a number through the
+  // feed): whole-number days since the 1899-12-30 epoch. ~40000–60000 = 2009–2064.
+  if(/^\d{4,6}(\.\d+)?$/.test(s)){
+    const n=Math.floor(parseFloat(s));
+    if(n>=20000 && n<80000){
+      const base=new Date(1899,11,30); base.setDate(base.getDate()+n);
+      if(!isNaN(base)) return base;
+    }
+  }
   const d=new Date(s); return isNaN(d)?null:d;
 }
 function guessYear(mon,day){
@@ -2373,8 +2382,10 @@ function guessYear(mon,day){
 }
 /* parse a time cell → minutes since midnight. Handles "3:00 pm", ISO datetime, "14:30". */
 function parseTimeMin(s){
-  if(!s) return null;
+  if(s===0) return 0;
+  if(!s && s!==0) return null;
   s=String(s).trim();
+  if(!s) return null;
   // A time typed straight into Google Sheets comes back on the 1899-12-30
   // epoch date (e.g. "1899-12-30T13:00:00") — that's a REAL time, so read it.
   // Only the midnight placeholder (00:00:00) means "no time set" → hide it.
@@ -2386,12 +2397,25 @@ function parseTimeMin(s){
     if(is1899 && mins===0) return null;   // 1899 midnight = empty-time placeholder
     return mins;
   }
+  // "HH:mm[:ss] am/pm" OR a plain 24h "HH:mm" (also matches "5:30" and "05:30")
+  m=s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp][Mm])?/);
+  if(m){
+    let h=+m[1], min=+m[2], ap=(m[3]||"").toUpperCase();
+    if(ap==="AM"){ if(h===12)h=0; } else if(ap==="PM"){ if(h!==12)h+=12; }
+    return h*60+min;
+  }
   if(is1899) return null;                 // 1899 with no parseable time → no time
-  m=s.match(/^(\d{1,2}):(\d{2})\s*([AaPp][Mm])?/);
-  if(!m) return null;
-  let h=+m[1], min=+m[2], ap=(m[3]||"").toUpperCase();
-  if(ap==="AM"){ if(h===12)h=0; } else if(ap==="PM"){ if(h!==12)h+=12; }
-  return h*60+min;
+  // Raw Google serial number — a true date/time cell can come through the feed as
+  // a number: the fraction of the day IS the time (0.229 = 5:30am). Integer-only
+  // (a pure date serial, 0 fraction) means no time set.
+  if(/^-?\d+(\.\d+)?$/.test(s)){
+    const n=parseFloat(s); const frac=n-Math.floor(n);
+    if(frac<=0) return null;              // whole number = date only, no time
+    let mins=Math.round(frac*24*60);
+    if(mins>=1440) mins-=1440;
+    return mins;
+  }
+  return null;
 }
 function minToLabel(min){
   let h=Math.floor(min/60), m=min%60;
