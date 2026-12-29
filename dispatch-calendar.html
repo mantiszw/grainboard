@@ -79,6 +79,20 @@
   .cutstrip{flex-shrink:0;display:none;align-items:center;gap:6px 8px;flex-wrap:wrap;
     padding:6px 16px;background:var(--header-bg);border-bottom:1px solid var(--grid-line)}
   .cutstrip.show{display:flex}
+  /* Pingelly awaiting-confirmation tray */
+  .pending-tray{flex-shrink:0;display:none;align-items:center;gap:6px 8px;flex-wrap:wrap;
+    padding:7px 16px;background:#fff6e8;border-bottom:1px solid #e6c98f}
+  .pending-tray.show{display:flex}
+  .pending-tray .pt-lead{font-weight:800;color:#8a5a1e;text-transform:uppercase;
+    letter-spacing:.04em;font-size:10px;margin-right:2px;display:inline-flex;align-items:center;gap:5px}
+  .pending-tray .pt-lead .pt-count{background:#c2873b;color:#fff;border-radius:999px;
+    padding:0 7px;font-size:10px;line-height:16px;min-width:16px;text-align:center}
+  .ptchip{display:inline-flex;align-items:center;gap:7px;padding:3px 10px;border-radius:999px;
+    background:#fff;border:1.5px dashed #c2873b;font-size:11.5px;font-weight:600;color:#6b4a1e;
+    white-space:nowrap}
+  .ptchip .pt-when{font-weight:800;color:#8a5a1e}
+  .ptchip .pt-site{color:#5a4a33}
+  .ptchip .pt-note{color:#b07a2e;font-size:10px;font-style:italic}
   .cutstrip .cut-lead{font-weight:700;color:var(--ink-dim);text-transform:uppercase;
     letter-spacing:.04em;font-size:10px;margin-right:2px}
   .cutchip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;
@@ -1011,7 +1025,7 @@
   <div class="topbar">
     <!-- LEFT: brand + commodity filter + transporter filter -->
     <div class="left-zone">
-      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.25</span></div>
+      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.27</span></div>
       <select class="filter-sel" id="commodityFilter">
         <option value="__ALL__">All commodities</option>
       </select>
@@ -1072,6 +1086,9 @@
   <!-- subtle tonnage summary strip (estimated from loads × per-commodity tonnage) -->
   <div class="tonstrip" id="tonstrip"></div>
 
+  <!-- Pingelly "awaiting confirmation" tray: proposed times not yet confirmed in the sheet -->
+  <div class="pending-tray" id="pendingTray" style="display:none"></div>
+
   <div class="calwrap" id="calwrap">
     <!-- big festive Christmas-party countdown overlay (shows when set; click to edit) -->
     <div class="xmas-overlay" id="xmasOverlay" style="display:none" title="Click to edit the countdown">
@@ -1125,7 +1142,7 @@ const SHEETS = [
   { key:"MARLEYS",  name:"Marleys",                short:"MARLEYS",mini:"MA", color:"#cc2b2b", url:"https://script.google.com/macros/s/AKfycbxtXOiEZhnUlESG2Ck1Anln_2ZJpv1bYCKQeFQb2lTfAMyAaW_Tnyux_oce3jsMXP0/exec" },
   { key:"SIDHU",    name:"Sidhu Trucklines",       short:"SIDHU", mini:"SI", color:"#0d9488", url:"https://script.google.com/macros/s/AKfycbyZ5iLPj1eQ1L-aMCFvjTuf-L78br6tXLFz7mLMUX_a1NtfmsjZtzK82OX0DSIfslcK/exec" },
   { key:"OWN",      name:"Growers own / Delivered", short:"OWN",  mini:"OW", color:"#6a5acd", url:OTHER_URL },
-  { key:"PINGELLY", name:"Pingelly (country site)", short:"PING", mini:"PI", color:"#c2873b", url:OTHER_URL },
+  { key:"PINGELLY", name:"Pingelly (country site)", short:"PING", mini:"PI", color:"#c2873b", url:"https://script.google.com/macros/s/AKfycbyDHhY-RewnS3Ky_YFTyoGN1sUW5Hr4sLkLT5pwHyRz5z2Ik-oNfMEHt2ZsSOmO-tQesQ/exec", confirmGate:true },
   { key:"WAGIN",    name:"Wagin (country site)",    short:"WAGIN",mini:"WG", color:"#b5523f", url:OTHER_URL },
   { key:"WILLIAMS", name:"Williams (country site)", short:"WILL", mini:"WI", color:"#7a8b2e", url:OTHER_URL },
   // add future transporters here: { key:"GENY", name:"GEN Y", short:"GENY", mini:"GY", color:"#b4529e", url:"..." },
@@ -1256,6 +1273,34 @@ function fmtCutDate(key){
 // the whole feature back exactly as it was. Nothing here touches the sheets.
 const CUTOFFS_ENABLED = false;
 // ──────────────────────────────────────────────────────────────────────────
+/* Pingelly "awaiting confirmation" tray — lists proposed bookings whose Confirmed
+   cell isn't yes yet. These are NOT on the grid; you confirm them in the sheet. */
+function renderPendingTray(){
+  const el=document.getElementById("pendingTray");
+  if(!el) return;
+  const list=(PENDING_CONFIRM||[]).slice();
+  if(!list.length){ el.className="pending-tray"; el.innerHTML=""; return; }
+  // sort by date then time so the oldest proposed sit first
+  list.sort((a,b)=>{
+    const ka=a.tipDate?dayKey(a.tipDate):0, kb=b.tipDate?dayKey(b.tipDate):0;
+    return (ka-kb) || ((a.tipMin==null?1e9:a.tipMin)-(b.tipMin==null?1e9:b.tipMin));
+  });
+  let html=`<span class="pt-lead">⏳ Pingelly — to confirm <span class="pt-count">${list.length}</span></span>`;
+  list.slice(0,40).forEach(j=>{
+    const d=j.tipDate;
+    const when = d ? `${WD[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}` : "—";
+    const tm = (j.tipMin!=null) ? minToLabel(j.tipMin) : (j._raw&&j._raw.tipTime? String(j._raw.tipTime):"—");
+    const site = j.site || j.commodity || "booking";
+    html+=`<span class="ptchip" title="Proposed time — type Yes in the sheet's Confirmed column to put it on the board">`
+      +`<span class="pt-when">${when} · ${tm}</span>`
+      +`<span class="pt-site">${esc(site)}</span>`
+      +`</span>`;
+  });
+  if(list.length>40) html+=`<span class="ptchip"><span class="pt-site">+${list.length-40} more…</span></span>`;
+  el.innerHTML=html;
+  el.className="pending-tray show";
+}
+
 function renderCutstrip(){
   const strip=document.getElementById("cutstrip");
   if(!strip) return;
@@ -2548,9 +2593,23 @@ function normalise(r, sheet){
     duration: durFrom(r.duration),                // minutes; default 45
     tipDate:td, tipMin:(tmin==null?null:tmin),
     arrived:/arriv/i.test(r.status||""),          // solid state hook (off for now unless status says arrived)
+    // confirm-gate (Pingelly): the sheet's "Confirmed" column. Blank/No = proposed.
+    timeConfirmed:r.timeConfirmed||"",
+    confirmGate: !!sheet.confirmGate,             // this sheet gates by Confirmed
     _raw:r
   };
 }
+
+/* a Confirmed cell counts as YES if it's an obvious affirmative — tolerant of how
+   it's typed in the sheet: Yes / Y / ✓ / confirmed / ok / true / 1 / x */
+function isConfirmedVal(v){
+  const s=String(v==null?"":v).trim().toLowerCase();
+  if(!s) return false;
+  if(/^(no|n|false|0|pending|tbc|proposed|awaiting)$/i.test(s)) return false;
+  return /^(y|yes|yep|yeah|ok|okay|true|1|x|✓|✔|confirm|confirmed|approved|done|good|locked)$/i.test(s)
+    || /^confirm/i.test(s) || /^approv/i.test(s);
+}
+let PENDING_CONFIRM = [];   // gated bookings awaiting confirmation (for the tray)
 
 /* ---------- rendering ---------- */
 function setSynced(txt, ok){
@@ -2659,13 +2718,19 @@ function render(){
 
   // ---- day columns ----
   const nowMin=new Date().getHours()*60+new Date().getMinutes();
+  // confirm-gate: a gated sheet's booking only shows once its Confirmed cell says yes.
+  // Unconfirmed ones are collected for the "awaiting confirmation" tray instead.
+  PENDING_CONFIRM = STATE.jobs.filter(j=> j.confirmGate && !isConfirmedVal(j.timeConfirmed) && !j.isBusy);
   const filtered=STATE.jobs.filter(j=>
     (STATE.filter==="__ALL__"||j.sheetKey===STATE.filter) &&
     (STATE.commodityFilter==="__ALL__"||
       (j.commodity||"").trim().toLowerCase()===STATE.commodityFilter.toLowerCase()) &&
     // cancelled loads stay visible (struck through) by default; hide only if toggled
-    (!STATE.hideCancelled || !/^cancel/i.test(j.apptStatus||""))
+    (!STATE.hideCancelled || !/^cancel/i.test(j.apptStatus||"")) &&
+    // confirm-gate: hide gated-sheet bookings that aren't confirmed yet
+    (!j.confirmGate || isConfirmedVal(j.timeConfirmed))
   );
+  renderPendingTray();
   renderTonstrip(filtered, days);
   renderCutstrip();
 
@@ -3240,6 +3305,8 @@ function onDown(e){
   drag={ ev, job, startX:e.clientX, startY:e.clientY,
          ptrX:e.clientX, ptrY:e.clientY,
          grabDY:e.clientY-r.top,
+         grabDX:e.clientX-r.left,   // where across the block the cursor grabbed
+         evW:r.width,               // block width — used to pick grid by block centre, not bare cursor
          origTop:parseFloat(ev.style.top), origLeft:ev.style.left,
          moved:false, lastMin:null, lastLabelMin:null, raf:0, hoverCol:null };
   ev.classList.add("dragging");
@@ -3384,7 +3451,12 @@ function dragFrame(){
   const dur=drag.job.duration||DEFAULT_DUR;
   let min=DAY_START*60 + Math.round((yTop/HOUR_PX)*60/SLOT_MIN)*SLOT_MIN;
   min=Math.max(DAY_START*60, Math.min(DAY_END*60-dur, min));
-  const grid = STATE.gridFilter!==0 ? STATE.gridFilter : ((x-rect.left) > rect.width/2 ? 2 : 1);
+  // pick grid from where the BLOCK's centre sits in the column, not the bare cursor.
+  // (grabbing a wide block near its right edge used to leave the cursor right-of-centre
+  //  even when the block was clearly over Grid 1 — so Grid 2→1 drags snapped back.)
+  const blockLeft = (x - (drag.grabDX||0)) - rect.left;
+  const blockCentre = blockLeft + (drag.evW||0)/2;
+  const grid = STATE.gridFilter!==0 ? STATE.gridFilter : (blockCentre > rect.width/2 ? 2 : 1);
 
   drag.lastMin=min; drag.lastGrid=grid; drag.lastCol=col;
   // only rewrite the time label when it actually changed
