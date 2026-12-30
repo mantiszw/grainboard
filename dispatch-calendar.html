@@ -1025,7 +1025,7 @@
   <div class="topbar">
     <!-- LEFT: brand + commodity filter + transporter filter -->
     <div class="left-zone">
-      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.28</span></div>
+      <div class="brand">Demeter Grainboard<span class="sub">Tipping</span><span class="ver" id="verLabel">v9.30</span></div>
       <select class="filter-sel" id="commodityFilter">
         <option value="__ALL__">All commodities</option>
       </select>
@@ -3002,14 +3002,16 @@ function createBookingAt(base, date, min, grid){
     const off=(parseTimeMin(sv.time)-anchor)||0;
     const tmin=min+off;
     const tempId="tmp"+Math.random().toString(36).slice(2,9);
+    // a DUPLICATE always starts fresh as "Pencilled" — it never inherits the
+    // original's Tipped/Arrived/Confirmed status (that belongs to the real load).
     STATE.jobs.push({ id:tempId, sheetKey, url, site:base.site, release:base.release,
       contact:base.contact, phone:base.phone, maps:base.maps, driver:base.driver, tag:base.tag||"",
       commodity:sv.commodity, grade:sv.grade, status:"", grid:(grid), duration:+sv.duration,
-      apptStatus:sv.apptStatus||"Pencilled", tipDate:date, tipMin:tmin, arrived:false });
+      apptStatus:"Pencilled", tipDate:date, tipMin:tmin, arrived:false });
     const fields={ site:base.site, release:base.release, contact:base.contact, phone:base.phone,
       maps:base.maps, driver:base.driver, tag:base.tag||"", tipDate:dateISO, tipTime:minToSheetTime(tmin),
       grid:String(grid), duration:String(sv.duration), commodity:sv.commodity, grade:sv.grade,
-      apptStatus:sv.apptStatus||"Pencilled", transporter:sheetKey };
+      apptStatus:"Pencilled", transporter:sheetKey };
     writes.push(postAction(url,{action:"create",fields}).then(r=>{
       if(r&&r.ok&&r.id){ const t=STATE.jobs.find(x=>x.id===tempId); if(t) t.id=r.id; } return r; }));
   });
@@ -3323,8 +3325,10 @@ function groupDown(e, ev){
     return (el&&job)?{el,job,origTop:parseFloat(el.style.top)}:null;
   }).filter(Boolean);
   if(!items.length) return;
+  const anchorRect=ev.getBoundingClientRect();
   groupDrag={ startX:e.clientX, startY:e.clientY, ptrX:e.clientX, ptrY:e.clientY,
               moved:false, items, raf:0, hoverCol:null,
+              anchorGrabDX:e.clientX-anchorRect.left,  // where across the anchor block the cursor grabbed (for grid pick)
               anchorJob: items.find(i=>i.job.id===ev.dataset.id).job };
   items.forEach(i=>i.el.classList.add("dragging"));
   window.addEventListener("pointermove", onGroupMove);
@@ -3380,17 +3384,33 @@ async function onGroupUp(e){
   // time delta from the vertical drag (snapped to slots)
   const minDelta=Math.round((g.lastDY/HOUR_PX*60)/SLOT_MIN)*SLOT_MIN;
 
-  if(dayDelta===0 && minDelta===0){ render(); return; }
+  // grid change: when both grids are shown, decide the target grid from where the
+  // dropped group sits in the column (same as the single-block drag). The whole
+  // selection shifts to that grid together. gridDelta = targetGrid - anchorGrid.
+  let gridDelta=0;
+  if(STATE.gridFilter===0){
+    const rect=col.getBoundingClientRect();
+    const anchorEl=g.items.find(i=>i.job===g.anchorJob);
+    const aw=(anchorEl&&anchorEl.el)?anchorEl.el.getBoundingClientRect().width:0;
+    const blockLeft=(g.ptrX-(g.anchorGrabDX||0))-rect.left;
+    const blockCentre=blockLeft+aw/2;
+    const targetGrid=blockCentre>rect.width/2 ? 2 : 1;
+    gridDelta=targetGrid-(g.anchorJob.grid||1);
+  }
+
+  if(dayDelta===0 && minDelta===0 && gridDelta===0){ render(); return; }
 
   captureUndo(`move ${g.items.length} bookings`, g.items.map(i=>i.job));   // snapshot for Ctrl+Z
   // apply the SAME offset to every selected block, clamped to day bounds
   const prev=g.items.map(i=>({job:i.job, tipDate:i.job.tipDate, tipMin:i.job.tipMin}));
+  const prevGrid=g.items.map(i=>({job:i.job, grid:i.job.grid}));
   g.items.forEach(({job})=>{
     const dur=job.duration||DEFAULT_DUR;
     const nd=addDays(job.tipDate, dayDelta);
     let nm=job.tipMin+minDelta;
     nm=Math.max(DAY_START*60, Math.min(DAY_END*60-dur, nm));
     job.tipDate=nd; job.tipMin=nm;
+    if(gridDelta!==0){ job.grid=Math.max(1, Math.min(2, (job.grid||1)+gridDelta)); }
   });
   render();
   toast(`Moving ${g.items.length} bookings…`);
@@ -3404,6 +3424,7 @@ async function onGroupUp(e){
     toast(`Moved ${g.items.length} bookings`);
   }else{
     prev.forEach(p=>{ p.job.tipDate=p.tipDate; p.job.tipMin=p.tipMin; });
+    prevGrid.forEach(p=>{ p.job.grid=p.grid; });
     render();
     const n=results.filter(x=>!x).length;
     toast(`${n} of ${g.items.length} didn't save — all reverted`, true);
